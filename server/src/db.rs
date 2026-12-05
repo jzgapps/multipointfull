@@ -36,7 +36,43 @@ pub async fn init(pool: &MySqlPool) -> Result<(), String> {
             return Err(format!("error aplicando esquema: {e}"));
         }
     }
+    migrate_co(pool)
+        .await
+        .map_err(|e| format!("error en migración colombiana: {e}"))?;
     seed(pool).await.map_err(|e| format!("error sembrando datos: {e}"))?;
+    Ok(())
+}
+
+/// Migración única a contexto colombiano (NIT/CUFE/IVA 19) con marcador `locale_co`.
+async fn migrate_co(pool: &MySqlPool) -> Result<(), sqlx::Error> {
+    let done: Option<String> =
+        sqlx::query_scalar("SELECT v FROM config WHERE k = 'locale_co'")
+            .fetch_optional(pool)
+            .await?;
+    if done.is_some() {
+        return Ok(());
+    }
+    // errores ignorados: la columna puede no existir en una BD ya migrada
+    let ignores = [
+        "ALTER TABLE customers CHANGE COLUMN rfc nit VARCHAR(32) NOT NULL DEFAULT ''",
+        "ALTER TABLE invoices CHANGE COLUMN uuid cufe VARCHAR(64) NOT NULL DEFAULT ''",
+        "ALTER TABLE invoices CHANGE COLUMN rfc_cliente nit_cliente VARCHAR(32) NOT NULL DEFAULT ''",
+        "ALTER TABLE invoices CHANGE COLUMN uso_cfdi tipo_operacion VARCHAR(16) NOT NULL DEFAULT ''",
+        "ALTER TABLE invoices MODIFY COLUMN regimen VARCHAR(64) NOT NULL DEFAULT ''",
+        "UPDATE config SET k = 'business_nit' WHERE k = 'business_rfc'",
+        "UPDATE config SET v = '19' WHERE k = 'tax_pct' AND v = '16'",
+        "UPDATE products SET tax_pct = 19 WHERE tax_pct = 16",
+    ];
+    for sql in ignores {
+        let _ = sqlx::query(sql).execute(pool).await;
+    }
+    sqlx::query(
+        "INSERT INTO config (k, v) VALUES ('locale_co', '1') \
+         ON DUPLICATE KEY UPDATE v = VALUES(v)",
+    )
+    .execute(pool)
+    .await?;
+    println!("[db] datos migrados a contexto colombiano (NIT, IVA 19%, CUFE)");
     Ok(())
 }
 
@@ -106,7 +142,7 @@ async fn seed(pool: &MySqlPool) -> Result<(), sqlx::Error> {
         for (sku, name, dept, cost, price, stock, unit) in catalog {
             sqlx::query(
                 "INSERT INTO products (sku, name, department_id, barcode, cost, price, tax_pct, stock, unit, min_stock, active) \
-                 VALUES (?, ?, ?, '', ?, ?, 16, ?, ?, 5, 1)",
+                 VALUES (?, ?, ?, '', ?, ?, 19, ?, ?, 5, 1)",
             )
             .bind(sku)
             .bind(name)
@@ -124,12 +160,12 @@ async fn seed(pool: &MySqlPool) -> Result<(), sqlx::Error> {
     if cfg == 0 {
         for (k, v) in [
             ("business_name", "Mi Negocio"),
-            ("business_rfc", "XAXX010101000"),
+            ("business_nit", "900000000-1"),
             ("business_address", ""),
             ("business_phone", ""),
             ("ticket_header", ""),
             ("ticket_footer", "¡Gracias por su compra!"),
-            ("tax_pct", "16"),
+            ("tax_pct", "19"),
             ("currency", "$"),
             ("scale_port", ""),
             ("scale_baud", "9600"),

@@ -19,7 +19,7 @@ El frontend detecta automáticamente si hay servidor (`/api/health`); si no, tra
 - **Compras / Proveedores**: recepción con entrada automática a inventario.
 - **Caja**: apertura con fondo inicial, corte (esperado vs contado, ventas por método de pago).
 - **Reportes**: ventas por período/departamento, productos más vendidos, inventario valorizado, utilidades.
-- **Facturación**: simulador de CFDI 4.0 (XML de muestra — *no timbrado, no fiscal*).
+- **Facturación**: simulador de factura electrónica colombiana (XML DIAN de muestra con CUFE — *no timbrado, no fiscal*).
 - **Usuarios**: roles `admin`, `supervisor`, `vendedor`, `cajero` con permisos por módulo.
 - **Dispositivos** (solo servidor): báscula por puerto serie, impresión ESC/POS por serie.
 - **Configuración**: datos fiscales, encabezado/pie de ticket, exportar/importar respaldo JSON.

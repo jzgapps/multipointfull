@@ -97,6 +97,20 @@ async fn main() {
         }
     }
 
+    // Respaldo automático: vuelca todas las tablas a respaldos/ junto al .exe
+    // (al arrancar y cada 24 h, conservando los últimos 7 archivos).
+    if let Some(p) = pool.clone() {
+        tokio::spawn(async move {
+            tokio::time::sleep(std::time::Duration::from_secs(5)).await;
+            loop {
+                if let Err(e) = backup_now(&p).await {
+                    eprintln!("[backup] {e}");
+                }
+                tokio::time::sleep(std::time::Duration::from_secs(24 * 3600)).await;
+            }
+        });
+    }
+
     let st = AppState { pool };
     let app = api::router(st)
         .route("/", get(index))
@@ -137,4 +151,49 @@ async fn main() {
     }
 
     axum::serve(listener, app).await.expect("servidor falló");
+}
+
+/// Vuelca todas las tablas a `respaldos/respaldo-<epoch>.json` y rota (máx. 7).
+async fn backup_now(pool: &sqlx::MySqlPool) -> Result<(), String> {
+    use serde_json::Value;
+    let tables = [
+        "users", "sessions", "departments", "products", "inventory_movements",
+        "registers", "tickets", "ticket_lines", "customers", "customer_payments",
+        "suppliers", "purchases", "purchase_lines", "invoices", "config",
+    ];
+    let mut dump = serde_json::Map::new();
+    for t in tables {
+        let rows = sqlx::query(&format!("SELECT * FROM {t}"))
+            .fetch_all(pool)
+            .await
+            .map_err(|e| format!("{t}: {e}"))?;
+        dump.insert(
+            t.to_string(),
+            Value::Array(rows.iter().map(api::row_to_json).collect()),
+        );
+    }
+    let dir = std::env::current_exe()
+        .map_err(|e| e.to_string())?
+        .parent()
+        .ok_or("sin directorio del ejecutable")?
+        .join("respaldos");
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let ms = db::now_ms();
+    let path = dir.join(format!("respaldo-{ms}.json"));
+    std::fs::write(&path, serde_json::to_string_pretty(&Value::Object(dump)).map_err(|e| e.to_string())?)
+        .map_err(|e| e.to_string())?;
+
+    // rotación: conservar los 7 respaldos más recientes
+    let mut files: Vec<_> = std::fs::read_dir(&dir)
+        .map_err(|e| e.to_string())?
+        .filter_map(|e| e.ok().map(|e| e.path()))
+        .filter(|p| p.file_name().map(|n| n.to_string_lossy().starts_with("respaldo-")).unwrap_or(false))
+        .collect();
+    files.sort();
+    while files.len() > 7 {
+        let old = files.remove(0);
+        let _ = std::fs::remove_file(old);
+    }
+    println!("[backup] respaldo guardado en {}", path.display());
+    Ok(())
 }

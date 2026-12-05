@@ -11,9 +11,9 @@ const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
 const round2 = (n) => Math.round((Number(n) + Number.EPSILON) * 100) / 100;
 const now = () => Date.now();
-const money = (n) => (S.config.currency || '$') + round2(n || 0).toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const fmtDT = (ms) => (ms ? new Date(Number(ms)).toLocaleString('es-MX', { dateStyle: 'short', timeStyle: 'short' }) : '—');
-const fmtD = (ms) => (ms ? new Date(Number(ms)).toLocaleDateString('es-MX') : '—');
+const money = (n) => (S.config.currency || '$') + round2(n || 0).toLocaleString('es-CO', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const fmtDT = (ms) => (ms ? new Date(Number(ms)).toLocaleString('es-CO', { dateStyle: 'short', timeStyle: 'short' }) : '—');
+const fmtD = (ms) => (ms ? new Date(Number(ms)).toLocaleDateString('es-CO') : '—');
 const dayStart = (d = new Date()) => { const x = new Date(d); x.setHours(0, 0, 0, 0); return x.getTime(); };
 const dayEnd = (d = new Date()) => { const x = new Date(d); x.setHours(23, 59, 59, 999); return x.getTime(); };
 const toDateInput = (ms) => new Date(ms).toISOString().slice(0, 10);
@@ -159,6 +159,16 @@ const Store = {
   },
 
   async put(res, obj) {
+    // tickets: la cancelación/devolución pasa por saveTicket (restaura stock)
+    if (res === 'tickets') {
+      if (this.mode === 'server') {
+        const det = await this.ticketDetail(obj.id);
+        return this.req('PUT', `api/tickets/${obj.id}`, { ticket: { ...det.ticket, ...obj }, lines: det.lines });
+      }
+      const old = getLColl('tickets').find((x) => Number(x.id) === Number(obj.id));
+      if (!old) throw new Error('no encontrado');
+      return this.saveTicket({ ...old, ...obj }, old.lines || []);
+    }
     if (this.mode === 'server') return this.req('PUT', `api/${res}/${obj.id}`, obj);
     const arr = getLColl(res);
     const i = arr.findIndex((x) => Number(x.id) === Number(obj.id));
@@ -253,7 +263,7 @@ const Store = {
     return { ok: true };
   },
 
-  async scale() { return this.req('GET', 'api/scale'); },
+  async scale(port) { return this.req('GET', 'api/scale' + (port ? '?port=' + encodeURIComponent(port) : '')); },
 };
 
 /* ---------------- localStorage helper ---------------- */
@@ -295,7 +305,7 @@ function applyStock(ticket, sign) {
 }
 
 function seedLocal() {
-  if (localStorage.getItem('mp.seeded')) return;
+  if (localStorage.getItem('mp.seeded')) { migrateLocal(); return; }
   localStorage.setItem('mp.seeded', '1');
   setLColl('departments', [
     { id: 1, name: 'Bebidas', sort: 0 }, { id: 2, name: 'Abarrotes', sort: 1 },
@@ -312,11 +322,11 @@ function seedLocal() {
   ];
   setLColl('products', cat.map((c, i) => ({
     id: i + 1, sku: c[0], name: c[1], department_id: c[2], barcode: '', cost: c[3], price: c[4],
-    tax_pct: 16, stock: c[5], unit: c[6], min_stock: 5, active: 1,
+    tax_pct: 19, stock: c[5], unit: c[6], min_stock: 5, active: 1,
   })));
   setLColl('config', [{
-    business_name: 'Mi Negocio', business_rfc: 'XAXX010101000', business_address: '', business_phone: '',
-    ticket_header: '', ticket_footer: '¡Gracias por su compra!', tax_pct: '16', currency: '$',
+    business_name: 'Mi Negocio', business_nit: '900000000-1', business_address: '', business_phone: '',
+    ticket_header: '', ticket_footer: '¡Gracias por su compra!', tax_pct: '19', currency: '$',
     scale_port: '', scale_baud: '9600', print_port: '', print_baud: '9600',
   }]);
   // usuario inicial admin/admin
@@ -327,6 +337,22 @@ function seedLocal() {
       salt, password_hash: await hashPass(salt, 'admin'), created_at: now(),
     }]);
   })();
+}
+
+/// Migración única de datos locales al contexto colombiano (NIT, IVA 19).
+function migrateLocal() {
+  if (localStorage.getItem('mp.locale_co')) return;
+  localStorage.setItem('mp.locale_co', '1');
+  const cfg = getLColl('config')[0];
+  if (cfg) {
+    if (cfg.business_rfc && !cfg.business_nit) cfg.business_nit = cfg.business_rfc;
+    delete cfg.business_rfc;
+    if (/XAXX/.test(cfg.business_nit || '')) cfg.business_nit = '900000000-1';
+    if (String(cfg.tax_pct) === '16') cfg.tax_pct = '19';
+    setLColl('config', [cfg]);
+  }
+  setLColl('products', getLColl('products').map((p) => (Number(p.tax_pct) === 16 ? { ...p, tax_pct: 19 } : p)));
+  setLColl('customers', getLColl('customers').map((c) => (c.rfc && !c.nit ? { ...c, nit: c.rfc } : c)));
 }
 
 /* ================================================================
@@ -349,7 +375,7 @@ function closeModal() { $('#modal-root').innerHTML = ''; }
 
 /* ---------------- cálculo de totales ---------------- */
 function computeTotals(lines) {
-  const pct = Number(S.config.tax_pct || 16);
+  const pct = Number(S.config.tax_pct || 19);
   let raw = 0, disc = 0;
   for (const l of lines) {
     const base = (Number(l.qty) || 0) * (Number(l.price) || 0);
@@ -494,13 +520,14 @@ async function renderVenta() {
           <button class="btn btn-block" id="btn-pendiente">⏸ Guardar pendiente</button>
           <button class="btn btn-bad btn-block" id="btn-clear">🗑 Limpiar</button>
         </div>
+        <button class="btn btn-block" id="btn-hist" style="margin-top:8px">📄 Historial / último ticket</button>
         <button class="btn btn-ok btn-lg btn-block" id="btn-cobrar" style="margin-top:10px">Cobrar (F12)</button>
       </div>
     </div>
   </div>`;
 
   const sel = $('#pos-customer');
-  sel.innerHTML = '<option value="">Consumidor general</option>' +
+  sel.innerHTML = '<option value="">Consumidor final</option>' +
     S.customers.map((c) => `<option value="${c.id}">${esc(c.name)}</option>`).join('');
   sel.value = S.cart.ticket.customer_id || '';
   sel.onchange = () => { S.cart.ticket.customer_id = sel.value ? Number(sel.value) : null; };
@@ -531,7 +558,7 @@ async function renderVenta() {
   $('#btn-clear').onclick = () => { if (S.cart.lines.length && confirm('¿Vaciar el ticket actual?')) { S.cart.lines = []; drawCart(); } };
   $('#btn-pendiente').onclick = savePending;
   $('#btn-cobrar').onclick = cobrar;
-  $('#btn-pendiente').closest('.card');
+  $('#btn-hist').onclick = ticketHistoryModal;
 
   renderTicketTabs();
   drawCart();
@@ -762,10 +789,80 @@ async function openRegisterModal() {
   });
 }
 
+/* ---------------- historial, revisión y devolución de tickets ---------------- */
+function ticketHistoryModal() {
+  const canCancel = ['admin', 'supervisor'].includes((Store.user || {}).role);
+  Store.list('tickets').then((all) => {
+    const ts = all.sort((a, b) => (b.number || 0) - (a.number || 0)).slice(0, 40);
+    const rows = ts.map((t) => `<tr>
+      <td>#${t.number}</td><td>${fmtDT(t.closed_at || t.opened_at)}</td>
+      <td><span class="tag ${t.status === 'cerrado' ? 'verde' : t.status === 'cancelado' ? 'rojo' : 'ambar'}">${esc(t.status)}</span></td>
+      <td>${esc(t.payment_method || '—')}</td>
+      <td class="num">${money(t.total)}</td>
+      <td class="num">
+        <button class="btn btn-sm" data-ver="${t.id}">Ver</button>
+        ${canCancel && t.status === 'cerrado' ? `<button class="btn btn-sm btn-bad" data-cancel="${t.id}">Devolver</button>` : ''}
+      </td></tr>`).join('');
+    const m = modal(`<h3>Historial de tickets</h3>
+      <div class="tbl-wrap" style="max-height:50vh"><table class="tbl">
+      <thead><tr><th>Ticket</th><th>Fecha</th><th>Estado</th><th>Pago</th><th class="num">Total</th><th></th></tr></thead>
+      <tbody>${rows || '<tr><td colspan="6" class="muted">Sin tickets</td></tr>'}</tbody></table></div>
+      <div class="modal-actions"><button class="btn" id="th-close">Cerrar</button></div>`);
+    $('#th-close', m).onclick = closeModal;
+    m.onclick = async (e) => {
+      const v = e.target.closest('[data-ver]');
+      const c = e.target.closest('[data-cancel]');
+      if (v) {
+        const det = await Store.ticketDetail(Number(v.dataset.ver));
+        showTicketDetail(det, canCancel, ticketHistoryModal);
+      }
+      if (c) {
+        if (!confirm('¿Devolver este ticket? Se restaurará el inventario y quedará cancelado.')) return;
+        try {
+          await Store.put('tickets', { id: Number(c.dataset.cancel), status: 'cancelado' });
+          toast('Ticket devuelto — inventario restaurado');
+          ticketHistoryModal();
+        } catch (err) { toast(err.message, true); }
+      }
+    };
+  }).catch((e) => toast(e.message, true));
+}
+
+function showTicketDetail(det, canCancel, back) {
+  const t = det.ticket;
+  const lines = det.lines || [];
+  const cust = S.customers.find((x) => Number(x.id) === Number(t.customer_id));
+  const m = modal(`<h3>Ticket #${t.number}</h3>
+    <p class="muted">${fmtDT(t.closed_at || t.opened_at)} · ${esc(t.status)} · ${esc(t.payment_method || '')}${cust ? ' · ' + esc(cust.name) : ''}</p>
+    <div class="tbl-wrap" style="max-height:40vh"><table class="tbl">
+      <thead><tr><th>Cant.</th><th>Producto</th><th class="num">Precio</th><th class="num">Importe</th></tr></thead>
+      <tbody>${lines.map((l) => `<tr><td>${l.qty}</td><td>${esc(l.name)}</td><td class="num">${money(l.price)}</td>
+        <td class="num">${money((Number(l.qty) || 0) * (Number(l.price) || 0) * (1 - (Number(l.discount_pct) || 0) / 100))}</td></tr>`).join('')
+        || '<tr><td colspan="4" class="muted">Sin partidas</td></tr>'}</tbody></table></div>
+    <div class="row spread" style="margin-top:10px"><b>Total: ${money(t.total)}</b>
+      <span class="muted">IVA ${money(t.tax)} · descuento ${money(t.discount)}</span></div>
+    <div class="modal-actions">
+      <button class="btn" id="td-back">← Volver</button>
+      <button class="btn" id="td-print">🖨 Imprimir</button>
+      ${canCancel && t.status === 'cerrado' ? '<button class="btn btn-bad" id="td-cancel">Devolver ticket</button>' : ''}
+    </div>`);
+  $('#td-back', m).onclick = back;
+  $('#td-print', m).onclick = () => printTicket(t, lines);
+  if ($('#td-cancel', m)) $('#td-cancel', m).onclick = async () => {
+    if (!confirm('¿Devolver este ticket? Se restaurará el inventario.')) return;
+    try {
+      await Store.put('tickets', { id: t.id, status: 'cancelado' });
+      closeModal();
+      toast('Ticket devuelto — inventario restaurado');
+      back();
+    } catch (err) { toast(err.message, true); }
+  };
+}
+
 /* ---------------- impresión de ticket ---------------- */
 function ticketHtml(ticket, lines, customerName) {
   const cfg = S.config;
-  const head = [cfg.business_name || '', cfg.business_address || '', cfg.business_phone || '', cfg.business_rfc ? 'RFC: ' + cfg.business_rfc : '']
+  const head = [cfg.business_name || '', cfg.business_address || '', cfg.business_phone || '', (cfg.business_nit || cfg.business_rfc) ? 'NIT: ' + (cfg.business_nit || cfg.business_rfc) : '']
     .filter(Boolean).map((x) => `<div>${esc(x)}</div>`).join('');
   const hdr = cfg.ticket_header ? cfg.ticket_header.split('\n').map((l) => `<div>${esc(l)}</div>`).join('') : '';
   const ftr = cfg.ticket_footer ? cfg.ticket_footer.split('\n').map((l) => `<div>${esc(l)}</div>`).join('') : '';
@@ -866,7 +963,7 @@ function deptName(id) {
 
 function productModal(p, onSave) {
   const isNew = !p;
-  p = p || { sku: '', name: '', department_id: null, barcode: '', cost: 0, price: 0, tax_pct: Number(S.config.tax_pct || 16), stock: 0, unit: 'pza', min_stock: 0, active: 1 };
+  p = p || { sku: '', name: '', department_id: null, barcode: '', cost: 0, price: 0, tax_pct: Number(S.config.tax_pct || 19), stock: 0, unit: 'pza', min_stock: 0, active: 1 };
   const m = modal(`
     <h3>${isNew ? 'Nuevo producto' : 'Editar producto'}</h3>
     <div class="grid2">
@@ -943,6 +1040,7 @@ async function renderInventario() {
       <table class="tbl"><thead><tr><th>Producto</th><th class="num">Stock</th><th class="num">Mínimo</th></tr></thead><tbody>
       ${low.map((p) => `<tr><td>${esc(p.name)}</td><td class="num bad">${p.stock}</td><td class="num">${p.min_stock}</td></tr>`).join('')}
       </tbody></table></div>` : ''}
+    ${inventoryReportHtml(S.products)}
     <div class="card"><h3 style="margin-bottom:8px">Movimientos recientes</h3>
       <div class="tbl-wrap"><table class="tbl">
         <thead><tr><th>Fecha</th><th>Producto</th><th>Tipo</th><th class="num">Cantidad</th><th>Motivo</th></tr></thead>
@@ -981,6 +1079,32 @@ function prodName(id) {
   return p ? p.name : '—';
 }
 
+/// Reporte de inventario valorizado por departamento (pendiente: ClaseReporteInventario)
+function inventoryReportHtml(products) {
+  const byDept = {};
+  for (const p of products) {
+    const d = deptName(p.department_id);
+    byDept[d] = byDept[d] || { units: 0, cost: 0, sale: 0 };
+    const s = Number(p.stock) || 0;
+    byDept[d].units += s;
+    byDept[d].cost += s * (Number(p.cost) || 0);
+    byDept[d].sale += s * (Number(p.price) || 0);
+  }
+  const rows = Object.entries(byDept).sort((a, b) => b[1].cost - a[1].cost);
+  const tot = rows.reduce((t, [, v]) => ({ units: t.units + v.units, cost: t.cost + v.cost, sale: t.sale + v.sale }), { units: 0, cost: 0, sale: 0 });
+  const max = Math.max(1, ...rows.map(([, v]) => v.cost));
+  return `<div class="card"><h3 style="margin-bottom:8px">Reporte de inventario (valorizado)</h3>
+    <table class="tbl"><thead><tr><th>Departamento</th><th class="num">Unidades</th>
+      <th class="num">Valor a costo</th><th class="num">Valor a precio</th><th></th></tr></thead>
+    <tbody>${rows.length ? rows.map(([d, v]) => `<tr><td>${esc(d)}</td><td class="num">${round2(v.units)}</td>
+      <td class="num">${money(v.cost)}</td><td class="num">${money(v.sale)}</td>
+      <td style="width:120px"><div class="bar"><i style="width:${Math.round((v.cost / max) * 100)}%"></i></div></td></tr>`).join('')
+      : '<tr><td colspan="5" class="muted">Sin productos</td></tr>'}
+      <tr><td><b>Total</b></td><td class="num"><b>${round2(tot.units)}</b></td>
+        <td class="num"><b>${money(tot.cost)}</b></td><td class="num"><b>${money(tot.sale)}</b></td><td></td></tr>
+    </tbody></table></div>`;
+}
+
 /* ================================================================
    CLIENTES
    ================================================================ */
@@ -1002,12 +1126,12 @@ async function renderClientes() {
     <div class="card"><div class="tbl-wrap"><table class="tbl" id="cl-tbl"></table></div></div>`;
   const draw = () => {
     const q = ($('#cl-q').value || '').toLowerCase();
-    const rows = S.customers.filter((c) => !q || c.name.toLowerCase().includes(q) || String(c.rfc || '').toLowerCase().includes(q));
-    $('#cl-tbl').innerHTML = `<thead><tr><th>Nombre</th><th>RFC</th><th>Teléfono</th><th class="num">Saldo</th><th></th></tr></thead><tbody>
+    const rows = S.customers.filter((c) => !q || c.name.toLowerCase().includes(q) || String(c.nit || c.rfc || '').toLowerCase().includes(q));
+    $('#cl-tbl').innerHTML = `<thead><tr><th>Nombre</th><th>NIT</th><th>Teléfono</th><th class="num">Saldo</th><th></th></tr></thead><tbody>
       ${rows.map((c) => {
         const s = saldoOf(c.id);
         return `<tr><td><b>${esc(c.name)}</b><div class="muted" style="font-size:11px">${esc(c.email || '')}</div></td>
-        <td>${esc(c.rfc || '—')}</td><td>${esc(c.phone || '—')}</td>
+        <td>${esc(c.nit || c.rfc || '—')}</td><td>${esc(c.phone || '—')}</td>
         <td class="num ${s > 0 ? 'warn' : 'ok'}">${money(s)}</td>
         <td class="num">
           <button class="btn btn-sm" data-abonos="${c.id}" title="Abonos">💵</button>
@@ -1042,12 +1166,12 @@ async function renderClientes() {
 
 function customerModal(c, onSave) {
   const isNew = !c;
-  c = c || { name: '', rfc: '', phone: '', email: '', address: '', credit_limit: 0 };
+  c = c || { name: '', nit: '', phone: '', email: '', address: '', credit_limit: 0 };
   const m = modal(`
     <h3>${isNew ? 'Nuevo cliente' : 'Editar cliente'}</h3>
     <div class="grid2">
       <div><label class="fl">Nombre / Razón social *</label><input id="cm-name" value="${esc(c.name)}"></div>
-      <div><label class="fl">RFC</label><input id="cm-rfc" value="${esc(c.rfc || '')}"></div>
+      <div><label class="fl">NIT</label><input id="cm-nit" placeholder="900123456-7" value="${esc(c.nit || c.rfc || '')}"></div>
       <div><label class="fl">Teléfono</label><input id="cm-phone" value="${esc(c.phone || '')}"></div>
       <div><label class="fl">Correo</label><input id="cm-email" value="${esc(c.email || '')}"></div>
       <div><label class="fl">Dirección</label><input id="cm-address" value="${esc(c.address || '')}"></div>
@@ -1061,7 +1185,7 @@ function customerModal(c, onSave) {
   $('#cm-ok', m).onclick = () => {
     const name = $('#cm-name', m).value.trim();
     if (!name) { toast('El nombre es obligatorio', true); return; }
-    onSave({ ...c, name, rfc: $('#cm-rfc', m).value.trim().toUpperCase(), phone: $('#cm-phone', m).value.trim(), email: $('#cm-email', m).value.trim(), address: $('#cm-address', m).value.trim(), credit_limit: Number($('#cm-limit', m).value || 0) }, isNew).then(closeModal);
+    onSave({ ...c, name, nit: $('#cm-nit', m).value.trim(), phone: $('#cm-phone', m).value.trim(), email: $('#cm-email', m).value.trim(), address: $('#cm-address', m).value.trim(), credit_limit: Number($('#cm-limit', m).value || 0) }, isNew).then(closeModal);
   };
 }
 
@@ -1376,7 +1500,7 @@ async function runReport(from, to) {
   const byDay = {}, byProd = {}, byDept = {};
   for (const { ticket, lines } of tickets) {
     total += Number(ticket.total) || 0;
-    const day = new Date(ticket.closed_at).toLocaleDateString('es-MX');
+    const day = new Date(ticket.closed_at).toLocaleDateString('es-CO');
     byDay[day] = byDay[day] || { n: 0, t: 0 };
     byDay[day].n++; byDay[day].t += Number(ticket.total) || 0;
     for (const l of lines) {
@@ -1384,7 +1508,7 @@ async function runReport(from, to) {
       const p = S.products.find((x) => Number(x.id) === Number(l.product_id));
       const base = (Number(l.qty) || 0) * (Number(l.price) || 0) * (1 - (Number(l.discount_pct) || 0) / 100);
       // shortcut: utilidad estimada descontando IVA del precio; no considera costos variables
-      util += base / (1 + (Number(l.tax_pct) || 16) / 100) - (Number(l.qty) || 0) * (Number(p && p.cost) || 0);
+      util += base / (1 + (Number(l.tax_pct) || 19) / 100) - (Number(l.qty) || 0) * (Number(p && p.cost) || 0);
       const pk = l.product_id || l.name;
       byProd[pk] = byProd[pk] || { name: l.name, qty: 0, total: 0 };
       byProd[pk].qty += Number(l.qty) || 0;
@@ -1428,12 +1552,12 @@ async function runReport(from, to) {
     <div class="card"><h3 style="margin-bottom:8px">Ventas por departamento</h3>
       <table class="tbl"><thead><tr><th>Departamento</th><th class="num">Total</th><th class="num">Participación</th></tr></thead>
       <tbody>${deptArr.length ? deptArr.map(([d, v]) => `<tr><td>${esc(d)}</td><td class="num">${money(v)}</td>
-        <td class="num">${total ? Math.round((v / (total / 1.16)) * 100) : 0}%</td></tr>`).join('')
+        <td class="num">${total ? Math.round((v / total) * 100) : 0}%</td></tr>`).join('')
         : '<tr><td colspan="3" class="muted">Sin datos</td></tr>'}</tbody></table></div>`;
 }
 
 /* ================================================================
-   FACTURACIÓN (simulador de CFDI — no timbrado, no fiscal)
+   FACTURACIÓN (simulador de factura electrónica — no timbrado, no fiscal)
    ================================================================ */
 function uuid4() {
   return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
@@ -1442,35 +1566,34 @@ function uuid4() {
   });
 }
 
-function buildCfdiXml(ticket, lines, rfc, razon, uso, regimen) {
+function buildFacturaXml(ticket, lines, nit, razon, tipoOp, regimen) {
   const r2 = (n) => Number(n || 0).toFixed(2);
   const r4 = (n) => Number(n || 0).toFixed(4);
   const cfg = S.config;
   const base = lines.map((l) => {
-    const tax = 1 + (Number(l.tax_pct) || 16) / 100;
+    const pct = Number(l.tax_pct) || 19;
+    const tax = 1 + pct / 100;
     const importe = (Number(l.qty) || 0) * (Number(l.price) || 0) * (1 - (Number(l.discount_pct) || 0) / 100) / tax;
-    return { l, importe, imp: importe * (Number(l.tax_pct) || 16) / 100 };
+    return { l, pct, importe, imp: importe * pct / 100 };
   });
   const sub = base.reduce((s, x) => s + x.importe, 0);
-  const imp = base.reduce((s, x) => s + x.imp, 0);
+  const iva = base.reduce((s, x) => s + x.imp, 0);
+  const cufe = uuid4();
   const xml = `<?xml version="1.0" encoding="UTF-8"?>
-<Comprobante Version="4.0" Date="${new Date(ticket.closed_at || now()).toISOString().slice(0, 19)}"
- Folio="${ticket.number}" Serie="MP" Subtotal="${r2(sub)}" Total="${r2(sub + imp)}" Moneda="MXN" PaymentMethodCode="PUE"
- Sello="SIMULACION-NO-FISCAL" NoCertificado="00000000000000000000" Certificado="0000">
- <!-- SIMULACIÓN DE CFDI: documento de muestra generado por MultiPoint, NO timbrado ante el SAT -->
- <Emisor Rfc="${esc(cfg.business_rfc || 'XAXX010101000')}" Nombre="${esc(cfg.business_name || 'Mi Negocio')}" RegimenFiscalReceptor="601"/>
- <Receptor Rfc="${esc(rfc || 'XAXX010101000')}" Nombre="${esc(razon || 'Público en general')}" UsoCFDI="${esc(uso)}" RegimenFiscalReceptor="${esc(regimen)}"/>
- <Conceptos>
-${base.map((x) => `  <Concepto ClaveProdServ="01010101" Cantidad="${r4(x.l.qty)}" Unidad="${esc(x.l.unit || 'H87')}" Descripcion="${esc(x.l.name)}" ValorUnitario="${r4(x.importe / (Number(x.l.qty) || 1))}" Importe="${r2(x.importe)}" ObjetoImp="02">
-   <Impuestos><Traslados><Traslado Base="${r2(x.importe)}" Impuesto="002" TasaOCuota="0.160000" Importe="${r2(x.imp)}"/></Traslados></Impuestos>
-  </Concepto>`).join('\n')}
- </Conceptos>
- <Totales Subtotal="${r2(sub)}" Total="${r2(sub + imp)}"><Traslados><Traslado Importe="${r2(imp)}" Impuesto="002" TasaOCuota="0.160000"/></Traslados></Totales>
- <Complemento>
-  <TimbreFiscalDigital Version="1.1" UUID="${uuid4()}" FechaTimbrado="${new Date().toISOString().slice(0, 19)}" SelloCFD="SIMULACION" NoCertificadoSAT="00000000000000000000" SelloSAT="SIMULACION"/>
- </Complemento>
-</Comprobante>`;
-  return xml;
+<FacturaElectronica version="1.0" fecha="${new Date(ticket.closed_at || now()).toISOString().slice(0, 19)}"
+ folio="${ticket.number}" serie="MP" moneda="COP" subtotal="${r2(sub)}" total="${r2(sub + iva)}">
+ <!-- SIMULACIÓN: documento de muestra generado por MultiPoint, NO timbrado ante la DIAN -->
+ <Emisor nit="${esc(cfg.business_nit || cfg.business_rfc || '900000000-1')}" nombre="${esc(cfg.business_name || 'Mi Negocio')}" regimen="${esc(cfg.business_regimen || 'Régimen Común')}"/>
+ <Receptor nit="${esc(nit || '900000000-1')}" nombre="${esc(razon || 'Consumidor final')}" tipoOperacion="${esc(tipoOp)}" regimen="${esc(regimen)}"/>
+ <Detalles>
+${base.map((x) => `  <Detalle codigo="${esc(x.l.product_id || '')}" descripcion="${esc(x.l.name)}" cantidad="${r4(x.l.qty)}" unidad="${esc(x.l.unit || 'UND')}" valorUnitario="${r4(x.importe / (Number(x.l.qty) || 1))}" importe="${r2(x.importe)}">
+   <Impuesto tipo="IVA" tasa="${r4(x.pct / 100)}" importe="${r2(x.imp)}"/>
+  </Detalle>`).join('\n')}
+ </Detalles>
+ <Totales subtotal="${r2(sub)}" iva="${r2(iva)}" total="${r2(sub + iva)}"/>
+ <CUFE>${cufe}</CUFE>
+</FacturaElectronica>`;
+  return { xml, cufe };
 }
 
 async function renderFactura() {
@@ -1482,19 +1605,28 @@ async function renderFactura() {
   $('#view').innerHTML = `
     <div class="grid2">
       <div class="card">
-        <h3 style="margin-bottom:10px">Simulador de factura (CFDI 4.0)</h3>
-        <p class="muted" style="margin-bottom:10px">Genera un XML de muestra <b>sin timbrado fiscal</b>: no tiene validez ante el SAT.</p>
+        <h3 style="margin-bottom:10px">Simulador de factura electrónica (DIAN)</h3>
+        <p class="muted" style="margin-bottom:10px">Genera un XML de muestra <b>sin timbrado</b>: no tiene validez ante la DIAN.</p>
         <label class="fl">Ticket a facturar</label>
         <select id="fa-ticket">${tickets.map(({ ticket }) => `<option value="${ticket.id}" ${def && Number(def.id) === Number(ticket.id) ? 'selected' : ''}>#${ticket.number} · ${fmtDT(ticket.closed_at)} · ${money(ticket.total)}</option>`).join('') || '<option value="">Sin tickets cerrados</option>'}</select>
         <div class="grid2" style="margin-top:10px">
-          <div><label class="fl">RFC del cliente</label><input id="fa-rfc" placeholder="XAXX010101000" value="${esc((S.customers.find((c) => Number(c.id) === Number(def && def.customer_id)) || {}).rfc || '')}"></div>
+          <div><label class="fl">NIT del cliente</label><input id="fa-nit" placeholder="900123456-7" value="${esc((S.customers.find((c) => Number(c.id) === Number(def && def.customer_id)) || {}).nit || (S.customers.find((c) => Number(c.id) === Number(def && def.customer_id)) || {}).rfc || '')}"></div>
           <div><label class="fl">Razón social</label><input id="fa-razon" value="${esc((S.customers.find((c) => Number(c.id) === Number(def && def.customer_id)) || {}).name || '')}"></div>
-          <div><label class="fl">Uso CFDI</label>
-            <select id="fa-uso"><option>G01</option><option>G03</option><option>D01</option><option>D10</option></select></div>
-          <div><label class="fl">Régimen receptor</label>
-            <select id="fa-reg"><option value="601">601 — General de personas morales</option>
-              <option value="612">612 — Persona física</option>
-              <option value="601">601 — Persona moral</option></select></div>
+          <div><label class="fl">Tipo de operación</label>
+            <select id="fa-op">
+              <option value="01">01 — Venta</option>
+              <option value="02">02 — Devolución</option>
+              <option value="11">11 — Factura de venta</option>
+              <option value="12">12 — Orden de compra</option>
+              <option value="13">13 — Prestación de servicios</option>
+            </select></div>
+          <div><label class="fl">Régimen del receptor</label>
+            <select id="fa-reg">
+              <option>Régimen Común</option>
+              <option>Régimen Simplificado del IVA</option>
+              <option>Régimen Simple de Tributación</option>
+              <option>No responsable de IVA</option>
+            </select></div>
         </div>
         <button class="btn btn-primary btn-block" id="fa-go" style="margin-top:12px">🧾 Generar factura (simulación)</button>
         <div id="fa-result" style="margin-top:12px"></div>
@@ -1502,9 +1634,9 @@ async function renderFactura() {
       <div class="card">
         <h3 style="margin-bottom:8px">Facturas emitidas</h3>
         <div class="tbl-wrap"><table class="tbl">
-          <thead><tr><th>Fecha</th><th>UUID</th><th>Cliente</th><th class="num">Total</th><th></th></tr></thead>
+          <thead><tr><th>Fecha</th><th>CUFE</th><th>Cliente</th><th class="num">Total</th><th></th></tr></thead>
           <tbody>${invoices.length ? invoices.map((f) => `<tr><td>${fmtDT(f.created_at)}</td>
-            <td class="muted" style="font-size:11px">${esc(String(f.uuid).slice(0, 13))}…</td>
+            <td class="muted" style="font-size:11px">${esc(String(f.cufe || f.uuid || '').slice(0, 13))}…</td>
             <td>${esc(f.razon_social)}</td><td class="num">${money(f.total)}</td>
             <td class="num"><button class="btn btn-sm" data-fxml="${f.id}">XML</button></td></tr>`).join('')
             : '<tr><td colspan="5" class="muted">Sin facturas</td></tr>'}</tbody></table></div>
@@ -1515,21 +1647,20 @@ async function renderFactura() {
     const tid = Number($('#fa-ticket').value);
     const sel = tickets.find(({ ticket }) => Number(ticket.id) === tid);
     if (!sel) { toast('Selecciona un ticket', true); return; }
-    const xml = buildCfdiXml(sel.ticket, sel.lines, $('#fa-rfc').value.trim().toUpperCase(), $('#fa-razon').value.trim(), $('#fa-uso').value, $('#fa-reg').value);
-    const uuid = (xml.match(/UUID="([^"]+)"/) || [])[1] || '';
+    const { xml, cufe } = buildFacturaXml(sel.ticket, sel.lines, $('#fa-nit').value.trim(), $('#fa-razon').value.trim(), $('#fa-op').value, $('#fa-reg').value);
     try {
       const inv = await Store.save('invoices', {
-        ticket_id: sel.ticket.id, uuid, rfc_cliente: $('#fa-rfc').value.trim(), razon_social: $('#fa-razon').value.trim(),
-        uso_cfdi: $('#fa-uso').value, regimen: $('#fa-reg').value, total: sel.ticket.total, xml, created_at: now(),
+        ticket_id: sel.ticket.id, cufe, nit_cliente: $('#fa-nit').value.trim(), razon_social: $('#fa-razon').value.trim(),
+        tipo_operacion: $('#fa-op').value, regimen: $('#fa-reg').value, total: sel.ticket.total, xml, created_at: now(),
       });
       $('#fa-result').innerHTML = `
         <div class="tag ambar">SIMULACIÓN — no fiscal</div>
-        <p class="muted">Factura #${inv.id} generada con UUID ${esc(uuid)}</p>
+        <p class="muted">Factura #${inv.id} generada con CUFE ${esc(cufe)}</p>
         <div class="row"><button class="btn" id="fa-print">🖨 Imprimir</button>
         <button class="btn" id="fa-dl">⬇ Descargar XML</button></div>
         <pre style="max-height:240px;overflow:auto;background:#f8fafc;padding:10px;border-radius:8px;font-size:11px;margin-top:8px">${esc(xml)}</pre>`;
       $('#fa-print').onclick = () => {
-        $('#print-area').innerHTML = invoiceHtml(sel.ticket, sel.lines, uuid, xml);
+        $('#print-area').innerHTML = invoiceHtml(sel.ticket, sel.lines, cufe, xml);
         window.print();
       };
       $('#fa-dl').onclick = () => downloadText(`factura_${sel.ticket.number}.xml`, xml, 'application/xml');
@@ -1537,7 +1668,6 @@ async function renderFactura() {
       renderFactura();
     } catch (e) { toast(e.message, true); }
   };
-  $('#fa-result');
   $('[data-fxml]') && ($('.tbl tbody').onclick = (e) => {
     const b = e.target.closest('[data-fxml]');
     if (!b) return;
@@ -1546,15 +1676,15 @@ async function renderFactura() {
   });
 }
 
-function invoiceHtml(ticket, lines, uuid, xml) {
+function invoiceHtml(ticket, lines, cufe, xml) {
   const cfg = S.config;
   const rows = lines.map((l) => `<tr><td>${l.qty}</td><td>${esc(l.name)}</td>
     <td class="r">${money((Number(l.qty) * Number(l.price)) * (1 - (Number(l.discount_pct) || 0) / 100))}</td></tr>`).join('');
   return `<div class="ticket" style="width:150mm">
-    <div class="tc"><b>${esc(cfg.business_name || '')} — FACTURA (SIMULACIÓN)</b></div>
-    <div class="tc">RFC: ${esc(cfg.business_rfc || '')} · ${esc(cfg.business_address || '')}</div>
-    <div class="tc">CFDI 4.0 · NO TIMBRADA · SIN VALOR FISCAL</div><hr>
-    <div>UUID: <small>${esc(uuid)}</small></div>
+    <div class="tc"><b>${esc(cfg.business_name || '')} — FACTURA ELECTRÓNICA (SIMULACIÓN)</b></div>
+    <div class="tc">NIT: ${esc(cfg.business_nit || cfg.business_rfc || '')} · ${esc(cfg.business_address || '')}</div>
+    <div class="tc">NO TIMBRADA ANTE LA DIAN · SIN VALOR FISCAL</div><hr>
+    <div>CUFE: <small>${esc(cufe)}</small></div>
     <div>Ticket #${ticket.number} · ${fmtDT(ticket.closed_at || now())}</div><hr>
     <table><thead><tr><th>Cant.</th><th>Descripción</th><th class="r">Importe</th></tr></thead><tbody>${rows}</tbody></table><hr>
     <table>
@@ -1652,10 +1782,10 @@ async function renderConfig() {
         <h3 style="margin-bottom:10px">Datos del negocio</h3>
         <div class="grid2">
           <div><label class="fl">Nombre comercial</label><input id="cf-name" value="${esc(c.business_name || '')}"></div>
-          <div><label class="fl">RFC</label><input id="cf-rfc" value="${esc(c.business_rfc || '')}"></div>
+          <div><label class="fl">NIT</label><input id="cf-nit" placeholder="900000000-1" value="${esc(c.business_nit || c.business_rfc || '')}"></div>
           <div><label class="fl">Dirección</label><input id="cf-addr" value="${esc(c.business_address || '')}"></div>
           <div><label class="fl">Teléfono</label><input id="cf-phone" value="${esc(c.business_phone || '')}"></div>
-          <div><label class="fl">IVA %</label><input id="cf-tax" type="number" step="any" value="${c.tax_pct || 16}"></div>
+          <div><label class="fl">IVA %</label><input id="cf-tax" type="number" step="any" value="${c.tax_pct || 19}"></div>
           <div><label class="fl">Moneda</label><input id="cf-cur" value="${esc(c.currency || '$')}"></div>
         </div>
         <label class="fl" style="margin-top:8px">Encabezado del ticket (una línea por renglón)</label>
@@ -1675,20 +1805,31 @@ async function renderConfig() {
           </div>
           <p class="muted" style="margin-top:8px;font-size:12px">La impresión térmica también funciona desde el navegador con Imprimir ticket (driver ESC/POS).</p>
           <button class="btn btn-block" id="cf-save-dev" style="margin-top:10px" ${server ? '' : 'disabled'}>Guardar dispositivos</button>
+          <hr style="margin:12px 0;border:none;border-top:1px solid var(--line)">
+          <b style="font-size:13px">Diagnóstico ${server ? '' : '<span class="tag ambar">solo servidor</span>'}</b>
+          <div class="row" style="margin-top:8px">
+            <button class="btn btn-sm" id="dt-ports" ${server ? '' : 'disabled'}>🔌 Listar puertos</button>
+            <select id="dt-port" ${server ? '' : 'disabled'} style="min-width:150px"><option value="">— puerto —</option></select>
+          </div>
+          <div class="row" style="margin-top:8px">
+            <button class="btn btn-sm" id="dt-scale" ${server ? '' : 'disabled'}>⚖ Probar báscula</button>
+            <button class="btn btn-sm" id="dt-print" ${server ? '' : 'disabled'}>🖨 Probar impresora</button>
+          </div>
+          <div id="dt-out" class="muted" style="font-size:12px;margin-top:6px"></div>
         </div>
         <div class="card">
           <h3 style="margin-bottom:10px">Respaldo</h3>
           <div class="row">
             <button class="btn" id="cf-export">⬇ Exportar JSON</button>
             <button class="btn" id="cf-import" ${server ? 'disabled title="Importar solo en modo web"' : ''}>⬆ Importar JSON</button>
-            ${server ? '<span class="muted" style="font-size:12px">Servidor: respalda la BD con mysqldump.</span>' : ''}
+            ${server ? '<span class="muted" style="font-size:12px">Respaldo automático diario en la carpeta <b>respaldos/</b> junto al ejecutable (últimos 7).</span>' : ''}
           </div>
           ${server ? '' : '<button class="btn btn-bad btn-block" id="cf-reset" style="margin-top:10px">🗑 Borrar todos los datos del navegador</button>'}
         </div>
       </div>
     </div>`;
   const collect = () => ({
-    business_name: $('#cf-name').value, business_rfc: $('#cf-rfc').value,
+    business_name: $('#cf-name').value, business_nit: $('#cf-nit').value,
     business_address: $('#cf-addr').value, business_phone: $('#cf-phone').value,
     tax_pct: $('#cf-tax').value, currency: $('#cf-cur').value,
     ticket_header: $('#cf-header').value, ticket_footer: $('#cf-footer').value,
@@ -1704,6 +1845,31 @@ async function renderConfig() {
     const d = { scale_port: $('#cf-scale').value, scale_baud: $('#cf-scaleb').value, print_port: $('#cf-print').value, print_baud: $('#cf-printb').value };
     try { await Store.setConfig(d); S.config = { ...S.config, ...d }; toast('Dispositivos guardados'); }
     catch (e) { toast(e.message, true); }
+  };
+  // diagnóstico de dispositivos (solo servidor)
+  if ($('#dt-ports')) $('#dt-ports').onclick = async () => {
+    try {
+      const r = await Store.req('GET', 'api/ports');
+      const ps = r.ports || [];
+      $('#dt-port').innerHTML = ps.length
+        ? '<option value="">— puerto —</option>' + ps.map((p) => `<option value="${esc(p.name)}">${esc(p.name)} (${esc(p.kind)})</option>`).join('')
+        : '<option value="">sin puertos serie</option>';
+      $('#dt-out').textContent = ps.length ? `${ps.length} puerto(s) serie encontrado(s)` : 'No se detectaron puertos serie';
+    } catch (e) { $('#dt-out').textContent = e.message; }
+  };
+  if ($('#dt-scale')) $('#dt-scale').onclick = async () => {
+    $('#dt-out').textContent = 'Leyendo báscula…';
+    try {
+      const r = await Store.scale($('#dt-port').value);
+      $('#dt-out').textContent = `Báscula OK — peso: ${r.weight}  (raw: ${String(r.raw || '').slice(0, 60)})`;
+    } catch (e) { $('#dt-out').textContent = 'Báscula → ' + e.message; }
+  };
+  if ($('#dt-print')) $('#dt-print').onclick = async () => {
+    $('#dt-out').textContent = 'Enviando prueba de impresión…';
+    try {
+      const r = await Store.req('POST', 'api/print', { text: 'PRUEBA MultiPoint\nNIT: ' + (S.config.business_nit || '') + '\n', port: $('#dt-port').value });
+      $('#dt-out').textContent = `Impresora OK — ${r.bytes} bytes enviados`;
+    } catch (e) { $('#dt-out').textContent = 'Impresora → ' + e.message; }
   };
   $('#cf-export').onclick = exportBackup;
   if ($('#cf-import')) $('#cf-import').onclick = () => {

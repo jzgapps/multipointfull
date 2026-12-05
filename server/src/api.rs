@@ -120,12 +120,12 @@ fn spec(res: &str) -> Option<ResSpec> {
         "registers" => ResSpec { table: "registers", cols: &["opened_at", "closed_at", "status", "opening_amount", "expected_cash", "counted_cash", "user_id", "notes"], date_col: Some("opened_at"), fk: None },
         "tickets" => ResSpec { table: "tickets", cols: TICKET_COLS, date_col: Some("opened_at"), fk: None },
         "ticket_lines" => ResSpec { table: "ticket_lines", cols: LINE_COLS, date_col: None, fk: Some("ticket_id") },
-        "customers" => ResSpec { table: "customers", cols: &["name", "rfc", "phone", "email", "address", "credit_limit", "created_at"], date_col: Some("created_at"), fk: None },
+        "customers" => ResSpec { table: "customers", cols: &["name", "nit", "phone", "email", "address", "credit_limit", "created_at"], date_col: Some("created_at"), fk: None },
         "customer_payments" => ResSpec { table: "customer_payments", cols: &["customer_id", "amount", "kind", "note", "ticket_id", "created_at", "user_id"], date_col: Some("created_at"), fk: Some("customer_id") },
         "suppliers" => ResSpec { table: "suppliers", cols: &["name", "contact", "phone", "email", "address"], date_col: None, fk: None },
         "purchases" => ResSpec { table: "purchases", cols: &["supplier_id", "invoice_ref", "user_id", "total", "created_at"], date_col: Some("created_at"), fk: None },
         "purchase_lines" => ResSpec { table: "purchase_lines", cols: &["purchase_id", "product_id", "name", "qty", "cost"], date_col: None, fk: Some("purchase_id") },
-        "invoices" => ResSpec { table: "invoices", cols: &["ticket_id", "uuid", "rfc_cliente", "razon_social", "uso_cfdi", "regimen", "total", "xml", "created_at"], date_col: Some("created_at"), fk: None },
+        "invoices" => ResSpec { table: "invoices", cols: &["ticket_id", "cufe", "nit_cliente", "razon_social", "tipo_operacion", "regimen", "total", "xml", "created_at"], date_col: Some("created_at"), fk: None },
         _ => return None,
     })
 }
@@ -227,6 +227,7 @@ pub fn router(st: AppState) -> Router {
         .route("/api/config", get(get_config).put(put_config))
         .route("/api/reports/sales", get(report_sales))
         .route("/api/scale", get(scale_read))
+        .route("/api/ports", get(list_ports))
         .route("/api/print", post(print_escpos))
         .route("/api/{res}", get(list).post(create))
         .route("/api/{res}/{id}", get(detail).put(update).delete(remove))
@@ -411,13 +412,16 @@ async fn update(
 ) -> Result<Response, ApiError> {
     let user = auth(&st, &headers).await?;
     if res == "tickets" {
-        let mut b = body.clone();
+        let b = body.clone();
         let t = b.get("ticket").cloned().unwrap_or_else(|| json!({}));
         let mut t = t.as_object().cloned().unwrap_or_default();
         t.insert("id".into(), json!(id));
-        let lines = b.get("lines").cloned().unwrap_or_else(|| json!([]));
-        b = json!({ "ticket": t, "lines": lines });
-        return save_ticket(&st, &user, &b, Some(id)).await.map(|j| j.into_response());
+        // solo reenviar lines si venían en el body (si no, save_ticket las recarga de la BD)
+        let mut b2 = json!({ "ticket": t });
+        if let Some(lines) = b.get("lines") {
+            b2["lines"] = lines.clone();
+        }
+        return save_ticket(&st, &user, &b2, Some(id)).await.map(|j| j.into_response());
     }
     if res == "users" && !role_ok(&user, &["admin"]) {
         return Err(ApiError::forbidden());
@@ -474,7 +478,8 @@ async fn save_ticket(
         .and_then(|v| v.as_object())
         .cloned()
         .ok_or_else(|| ApiError::bad("ticket inválido"))?;
-    let lines = body
+    let lines_present = body.get("lines").is_some();
+    let mut lines = body
         .get("lines")
         .and_then(|v| v.as_array())
         .cloned()
@@ -513,12 +518,29 @@ async fn save_ticket(
         }
         Some(i) => {
             update_obj(&mut *tx, "tickets", TICKET_COLS, i, &t).await?;
+            // el body puede ser parcial (p. ej. solo status): traer number del repo
+            if !t.contains_key("number") {
+                let n: Option<i64> =
+                    sqlx::query_scalar("SELECT number FROM tickets WHERE id = ?")
+                        .bind(i)
+                        .fetch_one(&mut *tx)
+                        .await?;
+                t.insert("number".into(), json!(n.unwrap_or(0)));
+            }
             t.insert("id".into(), json!(i));
             i
         }
     };
 
     // reemplazar líneas
+    if !lines_present && id.is_some() {
+        // body parcial (p. ej. solo status): conservar las partidas ya guardadas
+        let rows = sqlx::query("SELECT * FROM ticket_lines WHERE ticket_id = ?")
+            .bind(tid)
+            .fetch_all(&mut *tx)
+            .await?;
+        lines = rows.iter().map(row_to_json).collect();
+    }
     sqlx::query("DELETE FROM ticket_lines WHERE ticket_id = ?")
         .bind(tid)
         .execute(&mut *tx)
@@ -720,6 +742,20 @@ async fn put_config(
 }
 
 // ---------------------------------------------------------------- hardware (solo servidor)
+/// Diagnóstico: lista de puertos serie disponibles (báscula/impresora).
+async fn list_ports(
+    State(st): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Json<Value>, ApiError> {
+    let _ = auth(&st, &headers).await?;
+    let ports = serialport::available_ports().map_err(|e| ApiError::bad(format!("puertos: {e}")))?;
+    let arr: Vec<Value> = ports
+        .into_iter()
+        .map(|p| json!({ "name": p.port_name, "kind": format!("{:?}", p.port_type) }))
+        .collect();
+    Ok(Json(json!({ "ports": arr })))
+}
+
 async fn scale_read(
     State(st): State<AppState>,
     headers: HeaderMap,
