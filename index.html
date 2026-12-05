@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MultiPoint — Punto de Venta</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<!-- LOGIN -->
+<div id="login" class="login hidden">
+  <div class="login-card">
+    <div class="login-logo">Multi<span>Point</span></div>
+    <div class="login-sub">Punto de Venta</div>
+    <form id="login-form">
+      <label>Usuario</label>
+      <input id="login-user" autocomplete="username" autofocus>
+      <label>Contraseña</label>
+      <input id="login-pass" type="password" autocomplete="current-password">
+      <div id="login-error" class="login-error"></div>
+      <button class="btn btn-primary btn-block" type="submit">Entrar</button>
+    </form>
+    <div class="login-foot" id="login-mode"></div>
+  </div>
+</div>
+
+<!-- APP -->
+<div id="app" class="app hidden">
+  <aside class="sidebar">
+    <div class="brand">Multi<span>Point</span></div>
+    <nav id="nav">
+      <a href="#" data-view="venta" class="active">🛒 Venta <kbd>F1</kbd></a>
+      <a href="#" data-view="productos">📦 Productos</a>
+      <a href="#" data-view="inventario">📊 Inventario</a>
+      <a href="#" data-view="clientes">👥 Clientes</a>
+      <a href="#" data-view="compras">🚚 Compras</a>
+      <a href="#" data-view="caja">💰 Caja</a>
+      <a href="#" data-view="reportes">📈 Reportes</a>
+      <a href="#" data-view="factura">🧾 Facturación</a>
+      <a href="#" data-view="usuarios">🔐 Usuarios</a>
+      <a href="#" data-view="config">⚙ Configuración</a>
+    </nav>
+    <div class="sidebar-foot" id="sidebar-mode"></div>
+  </aside>
+
+  <main class="main">
+    <header class="topbar">
+      <h1 id="view-title">Venta</h1>
+      <div class="topbar-right">
+        <span id="register-chip" class="chip"></span>
+        <span class="userchip"><b id="user-name"></b><small id="user-role"></small></span>
+        <button class="btn btn-ghost" id="btn-logout">Salir</button>
+      </div>
+    </header>
+    <div id="view" class="view"></div>
+  </main>
+</div>
+
+<div id="modal-root"></div>
+<div id="toast-root"></div>
+<div id="print-area"></div>
+
+<script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,168 @@
+-- MultiPointFull - esquema MySQL/MariaDB (se ejecuta autom�ticamente al arrancar el servidor)
+CREATE TABLE IF NOT EXISTS users (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  username VARCHAR(64) NOT NULL UNIQUE,
+  password_hash VARCHAR(128) NOT NULL,
+  name VARCHAR(128) NOT NULL DEFAULT '',
+  role VARCHAR(16) NOT NULL DEFAULT 'cajero',
+  active TINYINT NOT NULL DEFAULT 1,
+  created_at BIGINT NOT NULL DEFAULT 0
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS sessions (
+  token VARCHAR(96) PRIMARY KEY,
+  user_id INT NOT NULL,
+  created_at BIGINT NOT NULL DEFAULT 0,
+  expires_at BIGINT NOT NULL DEFAULT 0
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS departments (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  name VARCHAR(128) NOT NULL,
+  sort INT NOT NULL DEFAULT 0
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS products (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  sku VARCHAR(64) NOT NULL DEFAULT '',
+  name VARCHAR(191) NOT NULL,
+  department_id INT NULL,
+  barcode VARCHAR(64) NOT NULL DEFAULT '',
+  cost DOUBLE NOT NULL DEFAULT 0,
+  price DOUBLE NOT NULL DEFAULT 0,
+  tax_pct DOUBLE NOT NULL DEFAULT 16,
+  stock DOUBLE NOT NULL DEFAULT 0,
+  unit VARCHAR(8) NOT NULL DEFAULT 'pza',
+  min_stock DOUBLE NOT NULL DEFAULT 0,
+  active TINYINT NOT NULL DEFAULT 1,
+  KEY idx_products_name (name),
+  KEY idx_products_barcode (barcode)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS inventory_movements (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  product_id INT NOT NULL,
+  type VARCHAR(16) NOT NULL,
+  qty DOUBLE NOT NULL DEFAULT 0,
+  reason VARCHAR(191) NOT NULL DEFAULT '',
+  ref VARCHAR(64) NOT NULL DEFAULT '',
+  user_id INT NULL,
+  created_at BIGINT NOT NULL DEFAULT 0,
+  KEY idx_mov_product (product_id),
+  KEY idx_mov_created (created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS registers (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  opened_at BIGINT NOT NULL DEFAULT 0,
+  closed_at BIGINT NULL,
+  status VARCHAR(16) NOT NULL DEFAULT 'abierto',
+  opening_amount DOUBLE NOT NULL DEFAULT 0,
+  expected_cash DOUBLE NULL,
+  counted_cash DOUBLE NULL,
+  user_id INT NULL,
+  notes VARCHAR(191) NOT NULL DEFAULT ''
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS tickets (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  number INT NOT NULL DEFAULT 0,
+  status VARCHAR(16) NOT NULL DEFAULT 'abierto',
+  opened_at BIGINT NOT NULL DEFAULT 0,
+  closed_at BIGINT NULL,
+  customer_id INT NULL,
+  user_id INT NULL,
+  register_id INT NULL,
+  subtotal DOUBLE NOT NULL DEFAULT 0,
+  discount DOUBLE NOT NULL DEFAULT 0,
+  tax DOUBLE NOT NULL DEFAULT 0,
+  total DOUBLE NOT NULL DEFAULT 0,
+  paid DOUBLE NOT NULL DEFAULT 0,
+  change_amt DOUBLE NOT NULL DEFAULT 0,
+  payment_method VARCHAR(16) NOT NULL DEFAULT 'efectivo',
+  comment VARCHAR(191) NOT NULL DEFAULT '',
+  KEY idx_tickets_status (status),
+  KEY idx_tickets_closed (closed_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS ticket_lines (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  ticket_id INT NOT NULL,
+  product_id INT NULL,
+  name VARCHAR(191) NOT NULL,
+  qty DOUBLE NOT NULL DEFAULT 1,
+  price DOUBLE NOT NULL DEFAULT 0,
+  tax_pct DOUBLE NOT NULL DEFAULT 0,
+  discount_pct DOUBLE NOT NULL DEFAULT 0,
+  line_total DOUBLE NOT NULL DEFAULT 0,
+  KEY idx_lines_ticket (ticket_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS customers (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  name VARCHAR(191) NOT NULL,
+  rfc VARCHAR(32) NOT NULL DEFAULT '',
+  phone VARCHAR(32) NOT NULL DEFAULT '',
+  email VARCHAR(128) NOT NULL DEFAULT '',
+  address VARCHAR(191) NOT NULL DEFAULT '',
+  credit_limit DOUBLE NOT NULL DEFAULT 0,
+  created_at BIGINT NOT NULL DEFAULT 0
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS customer_payments (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  customer_id INT NOT NULL,
+  amount DOUBLE NOT NULL DEFAULT 0,
+  kind VARCHAR(16) NOT NULL DEFAULT 'abono',
+  note VARCHAR(191) NOT NULL DEFAULT '',
+  ticket_id INT NULL,
+  created_at BIGINT NOT NULL DEFAULT 0,
+  user_id INT NULL,
+  KEY idx_pay_customer (customer_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS suppliers (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  name VARCHAR(191) NOT NULL,
+  contact VARCHAR(128) NOT NULL DEFAULT '',
+  phone VARCHAR(32) NOT NULL DEFAULT '',
+  email VARCHAR(128) NOT NULL DEFAULT '',
+  address VARCHAR(191) NOT NULL DEFAULT ''
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS purchases (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  supplier_id INT NULL,
+  invoice_ref VARCHAR(64) NOT NULL DEFAULT '',
+  user_id INT NULL,
+  total DOUBLE NOT NULL DEFAULT 0,
+  created_at BIGINT NOT NULL DEFAULT 0
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS purchase_lines (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  purchase_id INT NOT NULL,
+  product_id INT NULL,
+  name VARCHAR(191) NOT NULL,
+  qty DOUBLE NOT NULL DEFAULT 0,
+  cost DOUBLE NOT NULL DEFAULT 0,
+  KEY idx_plines_purchase (purchase_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS invoices (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  ticket_id INT NULL,
+  uuid VARCHAR(64) NOT NULL DEFAULT '',
+  rfc_cliente VARCHAR(32) NOT NULL DEFAULT '',
+  razon_social VARCHAR(191) NOT NULL DEFAULT '',
+  uso_cfdi VARCHAR(16) NOT NULL DEFAULT '',
+  regimen VARCHAR(16) NOT NULL DEFAULT '',
+  total DOUBLE NOT NULL DEFAULT 0,
+  xml TEXT,
+  created_at BIGINT NOT NULL DEFAULT 0
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS config (
+  k VARCHAR(64) PRIMARY KEY,
+  v TEXT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

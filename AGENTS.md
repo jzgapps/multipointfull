@@ -1,0 +1,22 @@
+# AGENTS.md — MultiPointFull
+
+## Reglas del proyecto
+- **Leer `MEMORY.md` completo antes de actuar.** Actualizarlo con entrada fechada después de cada cambio.
+- **Responder siempre en español.**
+- El proyecto es un PDV (punto de venta) reescrito en Rust que reemplaza a "Abarrotes Punto de Venta" (Delphi/Firebird). Análisis del original en `ANALISIS.md`.
+
+## Arquitectura (decidida)
+- **Frontend SPA vanilla** (`index.html`, `styles.css.css`, `app.js`) en la raíz → se publica tal cual en GitHub Pages (modo 100% `localStorage`, sin backend).
+- **Servidor Rust** (`server/`, Axum + SQLx + MySQL/MariaDB): sirve los mismos archivos estáticos embebidos + API REST `/api/*` → es el `.exe` del release (modo servidor con BD configurable local o remota).
+- Detección de modo en el frontend: `fetch('/api/health')` → si responde JSON con `mode:"server"` se usa la API; si no, `localStorage`.
+- Control de usuarios en ambos modos (roles: admin, supervisor, vendedor, cajero).
+
+## Comandos
+- Backend: `cargo build --release` y `cargo run` dentro de `server/` (puerto 8080 por defecto; variable `MP_PORT`, `MP_DB` como URL MySQL).
+- BD: `scripts/setup-db.ps1` crea la BD `multipointfull` y el usuario `multipoint` en MariaDB local.
+- El servidor crea las tablas solas al arrancar (`schema.sql` embebido, `CREATE TABLE IF NOT EXISTS`).
+
+## Convenciones
+- Dinero: DECIMAL(12,2) en BD, `round2()` en JS. Fechas: epoch ms (BIGINT).
+- Sin frameworks JS ni bundlers; sin dependencias innecesarias en Rust.
+- `shortcut:` en comentarios para límites conocidos.
