@@ -30,10 +30,17 @@ Reescritura completa en **Rust** del POS "Abarrotes Punto de Venta" v2.12 (Delph
 - 2026-12-04: Frontend SPA (`index.html`, `styles.css`, `app.js`) con 10 vistas.
 - 2026-12-04: **Pruebas end-to-end servidor (puerto 8081)**: health/login/CRUD ✓, venta cierra ticket y descuenta stock (48→46) ✓, compra incrementa stock (→56) ✓, movimientos ✓, reportes ✓, config ✓. UI en navegador: login, venta con apertura de caja y cobro (ticket #2), las 10 vistas sin errores ✓.
 - 2026-12-04: **Pruebas modo web (localStorage)** via http.server sin API: login admin/admin, venta guarda ticket #1, stock 36→35, movimiento registrado ✓.
+- 2026-12-04: Puerto con fallback (8080→8089): si algo ya responde en el puerto, el servidor salta al siguiente (probado: 8080 ocupado por python → arrancó en 8081) ✓.
+- 2026-12-04: **Repo público `jzgapps/multipointfull`** creado y empujado (rama `main`, 15 archivos, commit `4ce1b0d`).
+- 2026-12-04: **GitHub Pages activo**: https://jzgapps.github.io/multipointfull/ → probado en navegador: modo web/localStorage, login admin/admin, vista Venta ✓.
+- 2026-12-04: **Release v1.0.0** publicado: https://github.com/jzgapps/multipointfull/releases/tag/v1.0.0 con `MultiPointFull-v1.0.0-win-x86_64.exe` (3.5 MB) + `scripts/setup-db.ps1`.
 
 ## Pendientes
-- [ ] Repo jzgapps/multipointfull + GitHub Pages
-- [ ] Release v1.0.0 con .exe compilado
+- [x] Servidor Rust + schema + API
+- [x] Frontend SPA completo
+- [x] BD MariaDB (setup-db) + pruebas end-to-end
+- [x] Repo jzgapps/multipointfull + GitHub Pages
+- [x] Release v1.0.0 con .exe compilado
 
 ## Trampas conocidas nuevas
 - Puerto 8080 estaba ocupado por un `python http.server` (127.0.0.1, PID 30244, del entorno): se usó **8081** para pruebas. Si `localhost` responde con HTML de error de Python, cambiar `MP_PORT`.
