@@ -50,6 +50,11 @@ Reescritura completa en **Rust** del POS "Abarrotes Punto de Venta" v2.12 (Delph
   - `scripts/setup-db.ps1`: quitada la contraseña root hardcodeada (`-RootPass` se pasa por línea de comandos); el resto de mejoras de captura de salida sí se commitea.
   - Nuevos `README.md` (v1.1.1) y `docs/Guia-de-Usuario-MultiPoint.pdf` (guía final, 11 páginas, fpdf2, texto no técnico).
   - **Pruebas E2E**: modo web 8090 (cotización→vender, crédito $36−$15, saldo $26→$20 tras abono, caja, notas en ticket, CSV productos y clientes, factura PDF; **0 errores de consola**) y servidor 8081 v1.1.1 (cotización stock 43→43, crédito ticket #10 paid $15, saldo cliente $21, caja $178 = ef $142 + cr $36, esperado $157, CSV 12→14 productos, factura PDF con CUFE, 10 vistas render, **0 errores de consola**).
+- 2026-12-05: **Entrega v1.1.1**: commit `4b718a1` → push a `main`; **Pages verificada** (app.js con `importCsvRows`, `invoicePdfModal`, "Guardar como cotización" y venta end-to-end en https://jzgapps.github.io/multipointfull/ : ticket #1 $36 → factura → PDF ✓); **release v1.1.1** publicada con 3 assets (exe 3578 KB, `setup-db.ps1`, `Guia-de-Usuario-MultiPoint.pdf` 16.4 KB).
+- 2026-12-05: **Instalación Windows**: `C:\Users\Formacion SENA\AppData\Local\Programs\MultiPoint\` (`MultiPoint.exe` + `multipoint.conf` + guía PDF), accesos directos en Escritorio (`D:\Info Usuarios\SENA\Desktop\MultiPoint.lnk`) y Menú Inicio; arrancado y verificado en `http://127.0.0.1:8081/api/health` → `{"mode":"server","ok":true,"version":"1.1.1"}` (8080 sigue ocupado por el python del entorno).
+
+## Trampas conocidas nuevas
+- **Dos `multipoint.conf` distintos**: el que lee el `.exe` es el que está junto al binario (`server/target/release/multipoint.conf`); `server/multipoint.conf` estaba desfasado y tenía una contraseña ya revocada (error 1045 al instalar). Sincronizados con `Copy-Item target\release\multipoint.conf server\multipoint.conf`. Al instalar, copiar **el de `target\release`**.
 
 ## Pendientes
 - [x] Servidor Rust + schema + API
