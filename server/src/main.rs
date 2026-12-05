@@ -105,10 +105,28 @@ async fn main() {
         .route("/app.js", get(appjs))
         .fallback(not_found);
 
-    let addr = format!("0.0.0.0:{port}");
-    let listener = tokio::net::TcpListener::bind(&addr)
-        .await
-        .unwrap_or_else(|e| panic!("no se pudo abrir el puerto {port}: {e}"));
+    let addr_base = "0.0.0.0";
+    // fallback: si el puerto ya responde (ocupado) o no se puede abrir, se prueban los siguientes
+    let listener = {
+        let mut found = None;
+        for p in port..port + 10 {
+            if std::net::TcpStream::connect_timeout(
+                &format!("127.0.0.1:{p}").parse().unwrap(),
+                std::time::Duration::from_millis(150),
+            )
+            .is_ok()
+            {
+                eprintln!("[mp] puerto {p} ya está en uso");
+                continue;
+            }
+            match tokio::net::TcpListener::bind(format!("{addr_base}:{p}")).await {
+                Ok(l) => { found = Some((p, l)); break; }
+                Err(e) => eprintln!("[mp] puerto {p} ocupado ({e})"),
+            }
+        }
+        found.unwrap_or_else(|| panic!("no se encontró puerto libre a partir de {port}"))
+    };
+    let (port, listener) = listener;
     println!("[mp] MultiPointFull v{} en http://localhost:{port}", env!("CARGO_PKG_VERSION"));
 
     #[cfg(windows)]
