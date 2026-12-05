@@ -6,7 +6,7 @@
 - El proyecto es un PDV (punto de venta) reescrito en Rust que reemplaza a "Abarrotes Punto de Venta" (Delphi/Firebird). Análisis del original en `ANALISIS.md`.
 
 ## Arquitectura (decidida)
-- **Frontend SPA vanilla** (`index.html`, `styles.css.css`, `app.js`) en la raíz → se publica tal cual en GitHub Pages (modo 100% `localStorage`, sin backend).
+- **Frontend SPA vanilla** (`index.html`, `styles.css`, `app.js`) en la raíz → se publica tal cual en GitHub Pages (modo 100% `localStorage`, sin backend).
 - **Servidor Rust** (`server/`, Axum + SQLx + MySQL/MariaDB): sirve los mismos archivos estáticos embebidos + API REST `/api/*` → es el `.exe` del release (modo servidor con BD configurable local o remota).
 - Detección de modo en el frontend: `fetch('/api/health')` → si responde JSON con `mode:"server"` se usa la API; si no, `localStorage`.
 - Control de usuarios en ambos modos (roles: admin, supervisor, vendedor, cajero).

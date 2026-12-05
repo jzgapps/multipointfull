@@ -11,14 +11,40 @@ param(
 $ErrorActionPreference = "Stop"
 $password = -join ((48..57) + (97..122) | Get-Random -Count 24 | ForEach-Object {[char]$_})
 
+
 function Invoke-Mysql([string]$sql) {
     $exe = $MysqlExe
-    $args = @("-h", $Host_, "-P", "$Port", "-u", "root")
-    if ($RootPass) { $args += @("-p$RootPass") }
-    $args += @("-e", $sql)
-    & $exe @args
-    if ($LASTEXITCODE -ne 0) { throw "mysql fallo ejecutando: $sql" }
+    $mysqlArgs = @("-h", $Host_, "-P", "$Port", "-u", "root")
+
+    if ($RootPass) {
+        $mysqlArgs += @("-p$RootPass")
+    }
+
+    $mysqlArgs += @("-e", $sql)
+
+    # Capturar la salida sin convertir advertencias en excepciones
+    $previousErrorAction = $ErrorActionPreference
+    $ErrorActionPreference = "Continue"
+
+    try {
+        $output = & $exe @mysqlArgs 2>&1
+        $exitCode = $LASTEXITCODE
+    }
+    finally {
+        $ErrorActionPreference = $previousErrorAction
+    }
+
+    # Mostrar los mensajes devueltos por MariaDB
+    foreach ($line in $output) {
+        Write-Host $line
+    }
+
+    # Comprobar el resultado real de la ejecución
+    if ($exitCode -ne 0) {
+        throw "MariaDB fallo ejecutando SQL (codigo $exitCode): $sql"
+    }
 }
+
 
 # Preferir el cliente de MariaDB (el cliente de MySQL 8 no soporta auth_gssapi_client de MariaDB)
 $MysqlExe = $null

@@ -520,6 +520,7 @@ async function renderVenta() {
           <button class="btn btn-block" id="btn-pendiente">⏸ Guardar pendiente</button>
           <button class="btn btn-bad btn-block" id="btn-clear">🗑 Limpiar</button>
         </div>
+        <button class="btn btn-block" id="btn-cotiza" style="margin-top:8px">📋 Guardar como cotización</button>
         <button class="btn btn-block" id="btn-hist" style="margin-top:8px">📄 Historial / último ticket</button>
         <button class="btn btn-ok btn-lg btn-block" id="btn-cobrar" style="margin-top:10px">Cobrar (F12)</button>
       </div>
@@ -557,6 +558,7 @@ async function renderVenta() {
 
   $('#btn-clear').onclick = () => { if (S.cart.lines.length && confirm('¿Vaciar el ticket actual?')) { S.cart.lines = []; drawCart(); } };
   $('#btn-pendiente').onclick = savePending;
+  $('#btn-cotiza').onclick = saveCotizacion;
   $('#btn-cobrar').onclick = cobrar;
   $('#btn-hist').onclick = ticketHistoryModal;
 
@@ -687,6 +689,20 @@ async function savePending() {
   } catch (e) { toast(e.message, true); }
 }
 
+async function saveCotizacion() {
+  if (!S.cart.lines.length) { toast('No hay artículos', true); return; }
+  try {
+    const t = computeTotals(S.cart.lines);
+    // la cotización no descuenta stock ni toca caja (solo 'cerrado' lo hace)
+    const r = await Store.saveTicket({ ...S.cart.ticket, status: 'cotizacion', closed_at: null,
+      subtotal: t.subtotal, discount: t.discount, tax: t.tax, total: t.total, paid: 0, change_amt: 0 },
+      S.cart.lines);
+    S.cart = { ticket: { ...blankTicket(), id: null, number: null }, lines: [] };
+    toast('Cotización guardada (#' + r.ticket.number + ')');
+    renderVenta();
+  } catch (e) { toast(e.message, true); }
+}
+
 async function cobrar() {
   if (!S.cart.lines.length) { toast('No hay artículos que cobrar', true); return; }
   await refreshRegisterChip();
@@ -701,40 +717,53 @@ async function cobrar() {
     <div class="pay-methods">
       <button data-m="efectivo" class="sel">💵 Efectivo</button>
       <button data-m="tarjeta">💳 Tarjeta</button>
+      <button data-m="credito">📒 Crédito</button>
       <button data-m="otro">🔄 Otro</button>
     </div>
     <div id="pay-cash">
-      <label class="fl">Pagó con</label>
+      <label class="fl" id="pay-cash-lbl">Pagó con</label>
       <input id="pay-in" type="number" step="any" min="0" value="${t.total.toFixed(2)}" autofocus>
     </div>
-    <div class="change-box"><span>Cambio</span><span id="pay-change">${money(0)}</span></div>
+    <div class="change-box"><span id="pay-chg-lbl">Cambio</span><span id="pay-change">${money(0)}</span></div>
     <div class="modal-actions">
       <button class="btn" id="pay-cancel">Cancelar</button>
       <button class="btn btn-ok btn-lg" id="pay-ok">Confirmar cobro</button>
     </div>`);
   let method = 'efectivo';
   const inp = $('#pay-in', m), chg = $('#pay-change', m);
+  const paidOf = () => (method === 'efectivo' || method === 'credito') ? Number(inp.value || 0) : t.total;
   const calc = () => {
-    const paid = method === 'efectivo' ? Number(inp.value || 0) : t.total;
-    chg.textContent = money(Math.max(0, round2(paid - t.total)));
+    const paid = paidOf();
+    const cred = method === 'credito';
+    $('#pay-cash-lbl', m).textContent = cred ? 'Abono inicial (0 = todo a crédito)' : 'Pagó con';
+    $('#pay-chg-lbl', m).textContent = cred ? 'Saldo por pagar' : 'Cambio';
+    chg.textContent = cred ? money(Math.max(0, round2(t.total - paid))) : money(Math.max(0, round2(paid - t.total)));
   };
   $('.pay-methods', m).onclick = (e) => {
     const b = e.target.closest('[data-m]');
     if (!b) return;
     method = b.dataset.m;
     $$('.pay-methods button', m).forEach((x) => x.classList.toggle('sel', x === b));
-    $('#pay-cash', m).classList.toggle('hidden', method !== 'efectivo');
+    const withCash = method === 'efectivo' || method === 'credito';
+    $('#pay-cash', m).classList.toggle('hidden', !withCash);
+    if (method === 'credito') inp.value = '0.00';
+    else if (method === 'efectivo') inp.value = t.total.toFixed(2);
     calc();
   };
   inp.oninput = calc;
   $('#pay-cancel', m).onclick = closeModal;
   const doPay = async () => {
-    const paid = method === 'efectivo' ? Number(inp.value || 0) : t.total;
+    const paid = paidOf();
     if (method === 'efectivo' && paid < t.total) { toast('El pago es menor al total', true); return; }
+    if (method === 'credito') {
+      if (!S.cart.ticket.customer_id) { toast('El crédito requiere seleccionar un cliente', true); return; }
+      if (paid > t.total) { toast('El abono supera el total', true); return; }
+    }
     const tk = {
       ...S.cart.ticket, status: 'cerrado', closed_at: now(),
       register_id: S.register.id, subtotal: t.subtotal, discount: t.discount, tax: t.tax,
-      total: t.total, paid: round2(paid), change_amt: round2(Math.max(0, paid - t.total)),
+      total: t.total, paid: round2(paid),
+      change_amt: method === 'credito' ? 0 : round2(Math.max(0, paid - t.total)),
       payment_method: method,
     };
     try {
@@ -801,6 +830,7 @@ function ticketHistoryModal() {
       <td class="num">${money(t.total)}</td>
       <td class="num">
         <button class="btn btn-sm" data-ver="${t.id}">Ver</button>
+        ${t.status === 'cotizacion' ? `<button class="btn btn-sm btn-primary" data-vender="${t.id}">Vender</button>` : ''}
         ${canCancel && t.status === 'cerrado' ? `<button class="btn btn-sm btn-bad" data-cancel="${t.id}">Devolver</button>` : ''}
       </td></tr>`).join('');
     const m = modal(`<h3>Historial de tickets</h3>
@@ -812,9 +842,20 @@ function ticketHistoryModal() {
     m.onclick = async (e) => {
       const v = e.target.closest('[data-ver]');
       const c = e.target.closest('[data-cancel]');
+      const ve = e.target.closest('[data-vender]');
       if (v) {
         const det = await Store.ticketDetail(Number(v.dataset.ver));
         showTicketDetail(det, canCancel, ticketHistoryModal);
+      }
+      if (ve) {
+        const det = await Store.ticketDetail(Number(ve.dataset.vender));
+        // carga la cotización en el carrito como venta nueva (no reutiliza el id)
+        S.cart = { ticket: { ...blankTicket(), ...det.ticket, id: null, number: null,
+          status: 'abierto', opened_at: now(), closed_at: null, register_id: S.register ? S.register.id : null,
+          paid: 0, change_amt: 0, payment_method: 'efectivo' }, lines: det.lines };
+        closeModal();
+        renderVenta();
+        toast('Cotización #' + det.ticket.number + ' cargada al carrito');
       }
       if (c) {
         if (!confirm('¿Devolver este ticket? Se restaurará el inventario y quedará cancelado.')) return;
@@ -841,6 +882,7 @@ function showTicketDetail(det, canCancel, back) {
         || '<tr><td colspan="4" class="muted">Sin partidas</td></tr>'}</tbody></table></div>
     <div class="row spread" style="margin-top:10px"><b>Total: ${money(t.total)}</b>
       <span class="muted">IVA ${money(t.tax)} · descuento ${money(t.discount)}</span></div>
+    ${t.comment ? `<div class="muted" style="margin-top:8px"><b>Nota de venta:</b> ${esc(t.comment).replace(/\n/g, '<br>')}</div>` : ''}
     <div class="modal-actions">
       <button class="btn" id="td-back">← Volver</button>
       <button class="btn" id="td-print">🖨 Imprimir</button>
@@ -884,7 +926,9 @@ function ticketHtml(ticket, lines, customerName) {
       <tr><td><b>TOTAL</b></td><td class="r"><b>${money(ticket.total)}</b></td></tr>
       <tr><td>Pagó (${esc(ticket.payment_method)})</td><td class="r">${money(ticket.paid)}</td></tr>
       <tr><td>Cambio</td><td class="r">${money(ticket.change_amt)}</td></tr>
-    </table><hr>
+    </table>
+    ${ticket.comment ? `<div class="tc" style="text-align:left"><b>Nota de venta:</b> ${esc(ticket.comment).replace(/\n/g, '<br>')}</div>` : ''}
+    <hr>
     <div class="tc">${ftr || '<div>¡Gracias por su compra!</div>'}</div>
     <div class="tc"><small>Artículos: ${lines.reduce((s, l) => s + (Number(l.qty) || 0), 0)}</small></div>
   </div>`;
@@ -905,7 +949,12 @@ async function renderProductos() {
   $('#view').innerHTML = `
     <div class="card row spread">
       <input id="prod-q" placeholder="Buscar por nombre, SKU o código…" style="min-width:300px">
-      <button class="btn btn-primary" id="prod-new">+ Nuevo producto</button>
+      <div class="row" style="gap:6px">
+        <button class="btn" id="prod-tpl">⬇ Plantilla CSV</button>
+        <button class="btn" id="prod-imp">⬆ Importar CSV</button>
+        <button class="btn btn-primary" id="prod-new">+ Nuevo producto</button>
+      </div>
+      <input type="file" id="prod-file" accept=".csv,text/csv" style="display:none">
     </div>
     <div class="card"><div class="tbl-wrap"><table class="tbl" id="prod-tbl"></table></div></div>`;
   const draw = () => {
@@ -936,6 +985,9 @@ async function renderProductos() {
     toast('Producto guardado');
     renderProductos();
   });
+  $('#prod-tpl').onclick = () => downloadCsvTemplate('products');
+  $('#prod-imp').onclick = () => $('#prod-file').click();
+  $('#prod-file').onchange = (e) => { const f = e.target.files[0]; e.target.value = ''; importCsvRows('products', f); };
   $('#prod-tbl').onclick = async (e) => {
     const ed = e.target.closest('[data-edit]'), dl = e.target.closest('[data-del]');
     if (ed) {
@@ -1113,7 +1165,9 @@ async function renderClientes() {
   const tickets = await Store.list('tickets');
   const pays = await Store.list('customer_payments');
   const saldoOf = (cid) => {
-    const cargos = tickets.filter((t) => t.status === 'cerrado' && Number(t.customer_id) === Number(cid)).reduce((s, t) => s + (Number(t.total) || 0), 0)
+    // saldo = lo que aún falta pagar: (total − abonado en el ticket) + cargos − abonos
+    const cargos = tickets.filter((t) => t.status === 'cerrado' && Number(t.customer_id) === Number(cid))
+      .reduce((s, t) => s + Math.max(0, (Number(t.total) || 0) - (Number(t.paid) || 0)), 0)
       + pays.filter((p) => Number(p.customer_id) === Number(cid) && p.kind === 'cargo').reduce((s, p) => s + (Number(p.amount) || 0), 0);
     const abonos = pays.filter((p) => Number(p.customer_id) === Number(cid) && p.kind === 'abono').reduce((s, p) => s + (Number(p.amount) || 0), 0);
     return round2(cargos - abonos);
@@ -1121,7 +1175,12 @@ async function renderClientes() {
   $('#view').innerHTML = `
     <div class="card row spread">
       <input id="cl-q" placeholder="Buscar cliente…" style="min-width:300px">
-      <button class="btn btn-primary" id="cl-new">+ Nuevo cliente</button>
+      <div class="row" style="gap:6px">
+        <button class="btn" id="cl-tpl">⬇ Plantilla CSV</button>
+        <button class="btn" id="cl-imp">⬆ Importar CSV</button>
+        <button class="btn btn-primary" id="cl-new">+ Nuevo cliente</button>
+      </div>
+      <input type="file" id="cl-file" accept=".csv,text/csv" style="display:none">
     </div>
     <div class="card"><div class="tbl-wrap"><table class="tbl" id="cl-tbl"></table></div></div>`;
   const draw = () => {
@@ -1142,6 +1201,9 @@ async function renderClientes() {
       }).join('')}</tbody>`;
   };
   $('#cl-q').oninput = draw;
+  $('#cl-tpl').onclick = () => downloadCsvTemplate('customers');
+  $('#cl-imp').onclick = () => $('#cl-file').click();
+  $('#cl-file').onchange = (e) => { const f = e.target.files[0]; e.target.value = ''; importCsvRows('customers', f); };
   $('#cl-new').onclick = () => customerModal(null, async (c, isNew) => {
     if (isNew) await Store.save('customers', { ...c, created_at: now() });
     else await Store.put('customers', c);
@@ -1370,7 +1432,8 @@ async function renderCaja() {
   await refreshRegisterChip();
   const regs = (await Store.list('registers')).sort((a, b) => b.id - a.id);
   const today = await Store.reportSales(dayStart(), dayEnd());
-  const tickets = today.tickets || [];
+  // local devuelve {ticket, lines} y servidor filas planas: normalizar
+  const tickets = (today.tickets || []).map((x) => x.ticket || x);
 
   if (!S.register) {
     $('#view').innerHTML = `
@@ -1397,16 +1460,22 @@ async function renderCaja() {
   const reg = S.register;
   const mine = tickets.filter((t) => Number(t.register_id) === Number(reg.id));
   const byMethod = (m) => mine.filter((t) => t.payment_method === m).reduce((s, t) => s + Number(t.total || 0), 0);
-  const efectivo = byMethod('efectivo'), tarjeta = byMethod('tarjeta'), otro = byMethod('otro');
+  const efectivoT = byMethod('efectivo'), tarjeta = byMethod('tarjeta'), otro = byMethod('otro');
+  const cred = mine.filter((t) => t.payment_method === 'credito');
+  const credito = cred.reduce((s, t) => s + Number(t.total || 0), 0);
+  const abonosCred = cred.reduce((s, t) => s + Number(t.paid || 0), 0);
+  const ventasDia = round2(efectivoT + tarjeta + otro + credito);
+  // el abono de la venta a crédito sí entra en efectivo al cajón
+  const efectivo = round2(efectivoT + abonosCred);
   const expected = round2(Number(reg.opening_amount || 0) + efectivo);
 
   $('#view').innerHTML = `
     <div class="grid4">
       <div class="stat"><div class="k">Apertura</div><div class="v">${money(reg.opening_amount)}</div><div class="muted">${fmtDT(reg.opened_at)}</div></div>
       <div class="stat"><div class="k">Tickets</div><div class="v">${mine.length}</div><div class="muted">del día de hoy</div></div>
-      <div class="stat"><div class="k">Ventas del día</div><div class="v">${money(efectivo + tarjeta + otro)}</div>
-        <div class="muted">ef. ${money(efectivo)} · tc. ${money(tarjeta)} · otro ${money(otro)}</div></div>
-      <div class="stat"><div class="k">Efectivo esperado</div><div class="v ok">${money(expected)}</div><div class="muted">fondo + efectivo</div></div>
+      <div class="stat"><div class="k">Ventas del día</div><div class="v">${money(ventasDia)}</div>
+        <div class="muted">ef. ${money(efectivoT)} · tc. ${money(tarjeta)} · otro ${money(otro)} · cr. ${money(credito)}</div></div>
+      <div class="stat"><div class="k">Efectivo esperado</div><div class="v ok">${money(expected)}</div><div class="muted">fondo + efectivo (+ abonos a crédito)</div></div>
     </div>
     <div class="card row" style="margin-top:14px">
       <button class="btn btn-ok btn-lg" id="cz-close">Realizar corte de caja</button>
@@ -1638,8 +1707,10 @@ async function renderFactura() {
           <tbody>${invoices.length ? invoices.map((f) => `<tr><td>${fmtDT(f.created_at)}</td>
             <td class="muted" style="font-size:11px">${esc(String(f.cufe || f.uuid || '').slice(0, 13))}…</td>
             <td>${esc(f.razon_social)}</td><td class="num">${money(f.total)}</td>
-            <td class="num"><button class="btn btn-sm" data-fxml="${f.id}">XML</button></td></tr>`).join('')
+            <td class="num"><button class="btn btn-sm btn-primary" data-fpdf="${f.id}" title="Ver en PDF">📄 PDF</button>
+              <button class="btn btn-sm" data-fxml="${f.id}">XML</button></td></tr>`).join('')
             : '<tr><td colspan="5" class="muted">Sin facturas</td></tr>'}</tbody></table></div>
+        <p class="muted" style="margin-top:8px;font-size:12px">📄 PDF abre la factura para verla, imprimirla o guardarla como PDF (en el diálogo de impresión elige “Guardar como PDF”).</p>
       </div>
     </div>`;
 
@@ -1668,12 +1739,36 @@ async function renderFactura() {
       renderFactura();
     } catch (e) { toast(e.message, true); }
   };
-  $('[data-fxml]') && ($('.tbl tbody').onclick = (e) => {
-    const b = e.target.closest('[data-fxml]');
-    if (!b) return;
-    const f = invoices.find((x) => Number(x.id) === Number(b.dataset.fxml));
-    if (f) { $('#fa-result').innerHTML = `<pre style="max-height:340px;overflow:auto;background:#f8fafc;padding:10px;border-radius:8px;font-size:11px">${esc(f.xml)}</pre>`; }
-  });
+  $('.tbl tbody').onclick = (e) => {
+    const x = e.target.closest('[data-fxml]');
+    const p = e.target.closest('[data-fpdf]');
+    if (x) {
+      const f = invoices.find((i) => Number(i.id) === Number(x.dataset.fxml));
+      if (f) $('#fa-result').innerHTML = `<pre style="max-height:340px;overflow:auto;background:#f8fafc;padding:10px;border-radius:8px;font-size:11px">${esc(f.xml)}</pre>`;
+      return;
+    }
+    if (p) invoicePdfModal(invoices.find((i) => Number(i.id) === Number(p.dataset.fpdf)));
+  };
+}
+
+/* factura ya emitida: vista previa para imprimir o guardar como PDF */
+async function invoicePdfModal(f) {
+  if (!f) return;
+  let det;
+  try { det = await Store.ticketDetail(f.ticket_id); } catch (e) { toast('No se pudo cargar el ticket: ' + e.message, true); return; }
+  const html = invoiceHtml(det.ticket, det.lines, f.cufe || f.uuid || '', f.xml || '');
+  const m = modal(`
+    <h3>Factura · ${fmtDT(f.created_at)}</h3>
+    <p class="muted" style="font-size:12px">Vista previa. Al imprimir puedes elegir “Guardar como PDF” o “Microsoft Print to PDF”.</p>
+    <div style="max-height:55vh;overflow:auto;background:#fff;padding:8px;border:1px solid #e2e8f0;border-radius:8px">${html}</div>
+    <div class="modal-actions">
+      <button class="btn" id="ipx-close">Cerrar</button>
+      <button class="btn" id="ipx-xml">⬇ XML</button>
+      <button class="btn btn-primary" id="ipx-print">🖨 Imprimir / Guardar PDF</button>
+    </div>`);
+  $('#ipx-close', m).onclick = closeModal;
+  if (f.xml) $('#ipx-xml', m).onclick = () => downloadText(`factura_${det.ticket.number}.xml`, f.xml, 'application/xml');
+  $('#ipx-print', m).onclick = () => { closeModal(); $('#print-area').innerHTML = html; window.print(); };
 }
 
 function invoiceHtml(ticket, lines, cufe, xml) {
@@ -1702,6 +1797,168 @@ function downloadText(name, text, mime) {
   a.download = name;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 3000);
+}
+
+/* ================================================================
+   IMPORTACIÓN MASIVA POR CSV (plantilla + lectura con validación)
+   ================================================================ */
+const CSV_TPL = {
+  products: {
+    file: 'plantilla_productos.csv',
+    cols: ['nombre', 'sku', 'departamento', 'codigo_barras', 'costo', 'precio', 'iva', 'stock', 'unidad', 'minimo'],
+    ex: ['Arroz Diana 500g', 'ARR001', 'Granos', '7701234567890', '1600', '2200', '19', '24', 'pza', '5'],
+    al: {
+      nombre: ['nombre', 'name', 'producto'],
+      sku: ['sku', 'codigo', 'code', 'referencia'],
+      departamento: ['departamento', 'depto', 'seccion', 'department'],
+      codigo_barras: ['codigo_barras', 'barras', 'barcode', 'ean'],
+      costo: ['costo', 'cost'],
+      precio: ['precio', 'price', 'valor', 'valor_unitario'],
+      iva: ['iva', 'impuesto', 'tax_pct', 'iva_pct'],
+      stock: ['stock', 'existencia', 'cantidad'],
+      unidad: ['unidad', 'unit', 'um'],
+      minimo: ['minimo', 'min_stock', 'stock_minimo'],
+    },
+  },
+  customers: {
+    file: 'plantilla_clientes.csv',
+    cols: ['nombre', 'nit', 'telefono', 'email', 'direccion', 'limite_credito'],
+    ex: ['Comercial El Rosario', '900123456-7', '3005551214', 'contacto@elrosario.co', 'Cra 7 # 12-34', '500000'],
+    al: {
+      nombre: ['nombre', 'name', 'razon_social', 'cliente'],
+      nit: ['nit', 'documento', 'cc', 'identificacion'],
+      telefono: ['telefono', 'tel', 'phone', 'celular'],
+      email: ['email', 'correo', 'mail'],
+      direccion: ['direccion', 'direccion_domicilio', 'address'],
+      limite_credito: ['limite_credito', 'credito', 'limite', 'credit_limit'],
+    },
+  },
+};
+
+function downloadCsvTemplate(kind) {
+  const t = CSV_TPL[kind];
+  const txt = '\uFEFF' + t.cols.join(';') + '\n' + t.ex.join(';') + '\n';
+  downloadText(t.file, txt, 'text/csv;charset=utf-8');
+}
+
+function parseCsv(text) {
+  text = String(text || '').replace(/^\uFEFF/, '');
+  const delim = (text.split(/\r?\n/)[0] || '').includes(';') ? ';' : ',';
+  const rows = [];
+  let row = [], cur = '', q = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (q) {
+      if (c === '"') { if (text[i + 1] === '"') { cur += '"'; i++; } else q = false; }
+      else cur += c;
+    } else if (c === '"') q = true;
+    else if (c === delim) { row.push(cur); cur = ''; }
+    else if (c === '\n') { row.push(cur); rows.push(row); row = []; cur = ''; }
+    else if (c !== '\r') cur += c;
+  }
+  row.push(cur);
+  if (row.length > 1 || row[0] !== '') rows.push(row);
+  return rows;
+}
+
+const csvNum = (v, dflt) => {
+  const s = String(v == null ? '' : v).trim();
+  if (!s) return dflt;
+  const n = Number(s.replace(/\s/g, '').replace(',', '.'));
+  return Number.isFinite(n) ? n : NaN;
+};
+
+/* lee un CSV de productos/clientes, valida fila por fila y guarda los válidos */
+async function importCsvRows(kind, file) {
+  const t = CSV_TPL[kind];
+  if (!file) return;
+  let rows;
+  try { rows = parseCsv(await file.text()); } catch (e) { toast('No se pudo leer el archivo', true); return; }
+  if (!rows.length) { toast('El archivo está vacío', true); return; }
+
+  const norm = (s) => String(s == null ? '' : s).trim().toLowerCase().replace(/[^a-z0-9_]/g, '');
+  const head = rows[0];
+  const isHeader = head.some((c) => t.cols.some((k) => t.al[k].map(norm).includes(norm(c))));
+  const idx = {};
+  t.cols.forEach((k, i) => {
+    idx[k] = isHeader ? head.findIndex((c) => t.al[k].map(norm).includes(norm(c))) : i;
+  });
+  if (isHeader && idx.nombre < 0) { toast('El CSV no tiene columna “nombre”', true); return; }
+
+  const existing = await Store.list(kind);
+  const errs = [], seen = new Set(), seenNames = new Set();
+  let ok = 0;
+  let deps = null; // cache de departamentos (productos)
+
+  for (let r = isHeader ? 1 : 0; r < rows.length; r++) {
+    const row = rows[r];
+    if (!row.some((c) => String(c).trim())) continue;
+    const val = (k) => String(idx[k] == null || idx[k] < 0 || row[idx[k]] == null ? '' : row[idx[k]]).trim();
+    const line = r + 1;
+
+    if (kind === 'products') {
+      const name = val('nombre');
+      if (!name) { errs.push(`Fila ${line}: falta el nombre`); continue; }
+      const price = csvNum(val('precio'), NaN);
+      if (!Number.isFinite(price) || price <= 0) { errs.push(`Fila ${line}: precio inválido (“${val('precio')}”)`); continue; }
+      const cost = csvNum(val('costo'), 0), tax = csvNum(val('iva'), 19);
+      const stock = csvNum(val('stock'), 0), min = csvNum(val('minimo'), 0);
+      if (![cost, tax, stock, min].every(Number.isFinite) || cost < 0 || tax < 0 || tax > 100 || stock < 0 || min < 0) {
+        errs.push(`Fila ${line}: números inválidos en costo/iva/stock/mínimo`); continue;
+      }
+      const sku = val('sku');
+      const key = (sku || name).toLowerCase();
+      if (seen.has(key) || seenNames.has(name.toLowerCase())) { errs.push(`Fila ${line}: “${name}” repetido en el archivo`); continue; }
+      if (existing.some((p) => (sku && String(p.sku || '').toLowerCase() === sku.toLowerCase())
+        || String(p.name || '').toLowerCase() === name.toLowerCase())) {
+        errs.push(`Fila ${line}: “${name}” ya existe en el catálogo`); continue;
+      }
+      seen.add(key);
+      seenNames.add(name.toLowerCase());
+      if (!deps) deps = await Store.list('departments');
+      let dep = deps.find((d) => String(d.name || '').toLowerCase() === val('departamento').toLowerCase());
+      if (!dep && val('departamento')) {
+        dep = await Store.save('departments', { name: val('departamento'), sort: deps.length + 1 });
+        deps.push(dep);
+      }
+      await Store.save('products', {
+        sku, name, department_id: dep ? dep.id : null, barcode: val('codigo_barras'),
+        cost, price, tax_pct: tax, stock, unit: val('unidad') || 'pza', min_stock: min, active: 1,
+      });
+      ok++;
+    } else {
+      const name = val('nombre');
+      if (!name) { errs.push(`Fila ${line}: falta el nombre`); continue; }
+      const email = val('email');
+      if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { errs.push(`Fila ${line}: email inválido (“${email}”)`); continue; }
+      const limit = csvNum(val('limite_credito'), 0);
+      if (!Number.isFinite(limit) || limit < 0) { errs.push(`Fila ${line}: límite de crédito inválido`); continue; }
+      const nit = val('nit');
+      const key = (nit || name).toLowerCase();
+      if (seen.has(key) || seenNames.has(name.toLowerCase())) { errs.push(`Fila ${line}: “${name}” repetido en el archivo`); continue; }
+      if (existing.some((c) => (nit && String(c.nit || c.rfc || '').toLowerCase() === nit.toLowerCase())
+        || (!nit && String(c.name || '').toLowerCase() === name.toLowerCase()))) {
+        errs.push(`Fila ${line}: “${name}” ya existe en la lista de clientes`); continue;
+      }
+      seen.add(key);
+      seenNames.add(name.toLowerCase());
+      await Store.save('customers', {
+        name, nit, phone: val('telefono'), email, address: val('direccion'),
+        credit_limit: limit, created_at: now(),
+      });
+      ok++;
+    }
+  }
+
+  const noun = kind === 'products' ? 'productos' : 'clientes';
+  const m = modal(`<h3>Importación de ${noun}</h3>
+    <p><b>${ok} ${noun} importados</b> de ${rows.length - (isHeader ? 1 : 0)} filas leídas.</p>
+    ${errs.length ? `<div class="tbl-wrap" style="max-height:40vh"><table class="tbl"><tbody>
+      ${errs.map((e) => `<tr><td class="bad">${esc(e)}</td></tr>`).join('')}</tbody></table></div>
+      <p class="muted" style="font-size:12px">Las filas con errores NO se importaron; corrígelas y vuelve a importar el archivo.</p>` : ''}
+    <div class="modal-actions"><button class="btn btn-primary" id="imp-ok">Aceptar</button></div>`);
+  $('#imp-ok', m).onclick = () => { closeModal(); navigate(kind === 'products' ? 'productos' : 'clientes'); };
+  if (ok) toast(`${ok} ${noun} importados`);
 }
 
 /* ================================================================

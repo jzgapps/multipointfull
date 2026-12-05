@@ -1,48 +1,82 @@
 # MultiPointFull
 
-Sistema de Punto de Venta (PDV) reescrito completamente en **Rust**, con las mismas funciones que el original *Abarrotes Punto de Venta* (ver `ANALISIS.md`).
+Sistema de **Punto de Venta (PDV)** para abarrotes, tiendas y minimercados, reescrito desde cero en **Rust** con las mismas funciones que el original *Abarrotes Punto de Venta* (ver `ANALISIS.md`).
 
-## Dos versiones, un mismo código
+**Versión actual: 1.1.1**
 
-| Versión | Cómo se usa | Almacenamiento |
+| Cómo usarlo | Dónde | Almacenamiento |
 |---|---|---|
-| **Web** (GitHub Pages) | Abre `index.html` en el navegador o visita la URL de Pages | `localStorage` del navegador (100% cliente) |
-| **Escritorio/Servidor** (`.exe` del Release) | Ejecuta `multipoint-server.exe` y abre `http://localhost:8080` | **MySQL/MariaDB** configurable (local o remota) |
+| **Web (sin instalar)** | https://jzgapps.github.io/multipointfull/ | `localStorage` del navegador |
+| **Windows (escritorio/servidor)** | `.exe` del [Release](https://github.com/jzgapps/multipointfull/releases) | **MySQL / MariaDB** (local o remota) |
 
-El frontend detecta automáticamente si hay servidor (`/api/health`); si no, trabaja en `localStorage`.
+El frontend detecta solo si hay servidor (`/api/health`): si responde, usa la API; si no, trabaja en el navegador. **Un mismo código, dos formas de usarlo.**
 
-## Módulos
-- **Venta**: búsqueda por código/barras/nombre, tickets abiertos múltiples (pendientes), descuentos, cobro con cambio (efectivo/tarjeta/otro), impresión de ticket, teclas de atajo.
-- **Productos / Departamentos**: catálogo con costo, precio, IVA, stock, unidad, mínimo.
-- **Inventario**: movimientos de entrada/salida/ajuste, alertas de stock mínimo.
-- **Clientes**: crédito, abonos e historial.
+---
+
+## Qué puede hacer
+
+- **Venta**: búsqueda por código de barras / nombre, carritos abiertos en pestañas, descuentos, notas de venta, cobro con cambio e impresión de ticket.
+- **Venta a crédito**: cobro con método *Crédito* (requiere cliente), **abono inicial** en el mismo momento de la venta y saldo por cliente; abonos posteriores y cargos extra desde el módulo de Clientes.
+- **Cotizaciones**: guardar el carrito como cotización sin descontar inventario ni tocar la caja, y convertirla en venta con un clic desde el historial.
+- **Productos / Departamentos**: catálogo con costo, precio, IVA, stock, unidad y stock mínimo. **Alta masiva por CSV** con plantilla descargable y validación fila por fila.
+- **Clientes**: NIT, datos de contacto, límite de crédito, saldo, historial y **alta masiva por CSV**.
+- **Inventario**: entradas, salidas y ajustes; alertas de stock mínimo.
 - **Compras / Proveedores**: recepción con entrada automática a inventario.
-- **Caja**: apertura con fondo inicial, corte (esperado vs contado, ventas por método de pago).
-- **Reportes**: ventas por período/departamento, productos más vendidos, inventario valorizado, utilidades.
-- **Facturación**: simulador de factura electrónica colombiana (XML DIAN de muestra con CUFE — *no timbrado, no fiscal*).
+- **Caja**: apertura con fondo inicial, ventas por método de pago (efectivo, tarjeta, otro y crédito) y corte con esperado vs. contado.
+- **Reportes**: ventas por período y departamento, productos más vendidos, inventario valorizado y utilidades.
+- **Facturación**: simulador de factura electrónica colombiana (XML DIAN con CUFE — *sin timbrado, sin valor fiscal*). **Las facturas emitidas se pueden ver en pantalla, imprimir o guardar como PDF** y descargar su XML.
 - **Usuarios**: roles `admin`, `supervisor`, `vendedor`, `cajero` con permisos por módulo.
-- **Dispositivos** (solo servidor): báscula por puerto serie, impresión ESC/POS por serie.
-- **Configuración**: datos fiscales, encabezado/pie de ticket, exportar/importar respaldo JSON.
+- **Dispositivos** (solo modo servidor): báscula por puerto serie e impresión ESC/POS.
+- **Configuración**: datos fiscales, encabezado/pie del ticket, exportar/importar respaldo JSON (y respaldo automático diario en el servidor).
 
-## Compilar el servidor (Rust)
+## Instalación en Windows
+
 ```powershell
-# 1) Crear BD y usuario en MariaDB/MySQL local
-pwsh scripts/setup-db.ps1            # crea BD multipointfull + usuario multipoint
+# 1) Crear la base de datos y el usuario (una sola vez)
+pwsh scripts/setup-db.ps1          # crea BD multipointfull + usuario multipoint
 
-# 2) Compilar
+# 2) Compilar (o descargar el .exe del Release)
 cd server
 cargo build --release
 
 # 3) Ejecutar
 .\target\release\multipoint-server.exe
-# Puerto: 8080 (MP_PORT). URL de BD: MP_DB (por defecto mysql://multipoint:...@127.0.0.1/multipointfull)
+# Se abre en http://localhost:8080  (MP_PORT cambia el puerto, MP_DB la URL de la BD)
 ```
-El servidor crea las tablas automáticamente al arrancar y si la BD está vacía siembra datos de ejemplo (usuario `admin` / `admin`).
+
+El servidor crea las tablas automáticamente al arrancar y, si la BD está vacía, siembra datos de ejemplo (usuario `admin` / `admin`). Lee la configuración de `multipoint.conf` junto al `.exe`.
+
+## Versión web (GitHub Pages)
+
+Abre la URL de Pages, inicia sesión con `admin` / `admin` y trabaja en el navegador. Los datos viven en el navegador de esa computadora: usa la **Configuración → Respaldo** para exportarlos.
+
+## Compilar el frontend
+
+No hay paso de compilación: `index.html`, `styles.css` y `app.js` son los archivos finales. El servidor los embebe en el `.exe` con `include_str!` (con fallback a disco en desarrollo).
 
 ## API (resumen)
-`/api/health`, `/api/auth/{login,logout,me}`, CRUD genérico `GET|POST /api/{recurso}`, `PUT|DELETE /api/{recurso}/{id}`
+
+`/api/health`, `/api/auth/{login,logout,me}`, CRUD genérico `GET|POST /api/{recurso}` y `PUT|DELETE /api/{recurso}/{id}`
 con recursos: `users, departments, products, inventory_movements, registers, tickets, customers, customer_payments, suppliers, purchases, invoices`.
+
 Especiales: `POST /api/tickets {ticket,lines}` (cierra venta ⇒ descuenta stock), `POST /api/purchases {purchase,lines}` (⇒ incrementa stock), `GET /api/reports/sales`, `GET|PUT /api/config`, `GET /api/scale`, `POST /api/print`.
 
+## Estructura
+
+```
+/ index.html, styles.css, app.js     ← GitHub Pages (modo localStorage)
+/ AGENTS.md, MEMORY.md, ANALISIS.md, README.md
+/ docs/Guia-de-Usuario-MultiPoint.pdf
+/ scripts/setup-db.ps1               ← BD + usuario MariaDB/MySQL
+/ server/ Cargo.toml, schema.sql, src/{main,db,api}.rs
+```
+
+## Versiones
+
+- **v1.0.0** — primera versión: POS completo + facturación simulada.
+- **v1.1.0** — localización Colombia: NIT, IVA 19 %, `es-CO`/COP, factura DIAN simulada con CUFE, regímenes y tipos de operación colombianos.
+- **v1.1.1** — venta a crédito con abono, cotizaciones, notas de venta en el ticket, facturas en PDF (ver/imprimir/guardar), alta masiva de productos y clientes por CSV.
+
 ## Licencia
+
 Uso educativo/personal.

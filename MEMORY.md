@@ -38,6 +38,18 @@ Reescritura completa en **Rust** del POS "Abarrotes Punto de Venta" v2.12 (Delph
 - 2026-12-05: **Funcionalidades nuevas**: historial/revisión de tickets + **devolución de ticket con restauración de stock** (PUT parcial sin `lines` ahora las recarga de la BD — antes borraba las partidas), **reporte de inventario valorizado** por departamento, **diagnóstico de hardware** (`GET /api/ports` + botones listar/probar báscula/impresora en Config), **respaldo automático diario** en servidor (`respaldos/respaldo-<epoch>.json`, rota últimos 7, al arrancar + cada 24 h).
 - 2026-12-05: Bugs corregidos: panic `no entry found for key` en `save_ticket` con body parcial (faltaba `number`), `update()` convertía `lines` ausente en `[]` (borraba partidas). Contraseña del usuario `multipoint` reestablecida con root (quedó desfasada de `multipoint.conf`).
 - 2026-12-05: Pruebas: servidor 8081 (migración CO ✓, venta 49→46 ✓, devolución 46→49 ✓, factura CUFE ✓, puertos COM3/COM4 ✓), modo web 8090 (migración 16→19/NIT ✓, venta $18 IVA 19 ✓, stock 48→47 ✓).
+- 2026-12-05: **v1.1.1 — funcionalidades pendientes de ANALISIS.md §3**:
+  - **Venta a crédito**: 4º método en el modal Cobrar (`data-m="credito"`); exige cliente, pide **abono inicial** (0 = todo a crédito), `paid`=abono, `change_amt`=0, `payment_method='credito'`. Etiquetas dinámicas: "Abono inicial" / "Saldo por pagar".
+  - **`saldoOf` corregido** (estaba inflado): ahora `Σ(total − paid)` de tickets cerrados + cargos − abonos (antes sumaba el total completo de todos los tickets del cliente).
+  - **Caja correcta con crédito**: `ventas_día = ef+tc+otro+crédito(total)`, `efectivo esperado = fondo + efectivo + abonos de crédito`.
+  - **Cotizaciones**: botón "Guardar como cotización" en Venta → `status:'cotizacion'` (NO descuenta stock, NO entra en reportes ni caja, `closed_at:null`); botón **"Vender"** en el historial que las carga al carrito como venta nueva (id/número en blanco).
+  - **Notas de venta**: `ticket.comment` ahora se **imprime en `ticketHtml`** (con salto de línea) y se muestra en `showTicketDetail` (antes se capturaba en `#pos-comment` pero no aparecía en ninguna parte).
+  - **Facturas emitidas en PDF**: botón "📄 PDF" por factura → `invoicePdfModal` (vista previa + "Imprimir / Guardar PDF" + descarga XML).
+  - **Alta masiva CSV** (productos y clientes): botones "Plantilla CSV" (BOM + `;`) y "Importar CSV" en Productos y Clientes; `parseCsv` con comillas, detecta `;` o `,`; valida nombre/precio/IVA/números/email, dedupe por SKU/NIT y **también dentro del archivo** (bug detectado en E2E: dos nombres iguales con SKU distinto pasaban); crea departamentos inexistentes; modal de resumen con filas importadas y errores por número de fila.
+  - **Bug corregido**: `renderCaja` filtraba `tickets.filter(t => t.register_id)` sobre los envoltorios `{ticket,lines}` que devuelven **ambos** modos → "Ventas del día" y "Efectivo esperado" salían siempre en 0 (afectaba el corte de caja).
+  - `scripts/setup-db.ps1`: quitada la contraseña root hardcodeada (`-RootPass` se pasa por línea de comandos); el resto de mejoras de captura de salida sí se commitea.
+  - Nuevos `README.md` (v1.1.1) y `docs/Guia-de-Usuario-MultiPoint.pdf` (guía final, 11 páginas, fpdf2, texto no técnico).
+  - **Pruebas E2E**: modo web 8090 (cotización→vender, crédito $36−$15, saldo $26→$20 tras abono, caja, notas en ticket, CSV productos y clientes, factura PDF; **0 errores de consola**) y servidor 8081 v1.1.1 (cotización stock 43→43, crédito ticket #10 paid $15, saldo cliente $21, caja $178 = ef $142 + cr $36, esperado $157, CSV 12→14 productos, factura PDF con CUFE, 10 vistas render, **0 errores de consola**).
 
 ## Pendientes
 - [x] Servidor Rust + schema + API
