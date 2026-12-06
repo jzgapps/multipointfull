@@ -9,10 +9,18 @@ use axum::{
 use serde_json::{json, Map, Value};
 use sqlx::{Column, Executor, MySql, MySqlPool, Row};
 use std::collections::HashMap;
+use std::sync::{Arc, RwLock};
 
 #[derive(Clone)]
 pub struct AppState {
-    pub pool: Option<MySqlPool>,
+    // RwLock para poder cambiar la base de datos en caliente (Configuración avanzada)
+    pub pool: Arc<RwLock<Option<MySqlPool>>>,
+}
+
+impl AppState {
+    pub fn set_pool(&self, p: Option<MySqlPool>) {
+        *self.pool.write().expect("pool lock") = p;
+    }
 }
 
 // ---------------------------------------------------------------- errores
@@ -44,8 +52,10 @@ impl From<sqlx::Error> for ApiError {
     }
 }
 
-fn pool<'a>(st: &'a AppState) -> Result<&'a MySqlPool, ApiError> {
-    st.pool.as_ref().ok_or_else(ApiError::nodb)
+// Devuelve una copia barata del pool vigente (MySqlPool es un Arc por dentro)
+// y lo suelta al salir: el guard nunca cruza un await.
+fn pool(st: &AppState) -> Result<MySqlPool, ApiError> {
+    st.pool.read().ok().and_then(|g| g.clone()).ok_or_else(ApiError::nodb)
 }
 
 // ---------------------------------------------------------------- helpers
@@ -88,7 +98,7 @@ async fn auth(st: &AppState, h: &HeaderMap) -> Result<Value, ApiError> {
     )
     .bind(&tok)
     .bind(now)
-    .fetch_optional(pool)
+    .fetch_optional(&pool)
     .await?
     .ok_or_else(ApiError::unauth)?;
     Ok(row_to_json(&row))
@@ -229,15 +239,18 @@ pub fn router(st: AppState) -> Router {
         .route("/api/scale", get(scale_read))
         .route("/api/ports", get(list_ports))
         .route("/api/print", post(print_escpos))
+        .route("/api/advanced/unlock", post(adv_unlock))
+        .route("/api/advanced/apply", post(adv_apply))
         .route("/api/{res}", get(list).post(create))
         .route("/api/{res}/{id}", get(detail).put(update).delete(remove))
         .with_state(st)
 }
 
 async fn health(State(st): State<AppState>) -> Json<Value> {
+    let up = st.pool.read().map(|g| g.is_some()).unwrap_or(false);
     Json(json!({
         "ok": true,
-        "mode": if st.pool.is_some() { "server" } else { "local" },
+        "mode": if up { "server" } else { "local" },
         "version": env!("CARGO_PKG_VERSION"),
     }))
 }
@@ -248,7 +261,7 @@ async fn login(State(st): State<AppState>, Json(body): Json<Value>) -> Result<Js
     let password = body.get("password").and_then(|v| v.as_str()).unwrap_or("");
     let row = sqlx::query("SELECT * FROM users WHERE username = ? AND active = 1")
         .bind(&username)
-        .fetch_optional(pool)
+        .fetch_optional(&pool)
         .await?
         .ok_or_else(|| ApiError::bad("usuario o contraseña incorrectos"))?;
     let u = row_to_json(&row);
@@ -262,13 +275,13 @@ async fn login(State(st): State<AppState>, Json(body): Json<Value>) -> Result<Js
         (0..48).map(|_| format!("{:02x}", rng.gen::<u8>())).collect()
     };
     let now = now_ms();
-    let _ = sqlx::query("DELETE FROM sessions WHERE expires_at < ?").bind(now).execute(pool).await;
+    let _ = sqlx::query("DELETE FROM sessions WHERE expires_at < ?").bind(now).execute(&pool).await;
     sqlx::query("INSERT INTO sessions (token, user_id, created_at, expires_at) VALUES (?,?,?,?)")
         .bind(&token)
         .bind(u["id"].as_i64().unwrap_or(0))
         .bind(now)
         .bind(now + 7 * 24 * 3600 * 1000)
-        .execute(pool)
+        .execute(&pool)
         .await?;
     let mut out = u.clone();
     if let Some(m) = out.as_object_mut() {
@@ -284,7 +297,7 @@ async fn logout(State(st): State<AppState>, headers: HeaderMap) -> Result<Json<V
         .and_then(|v| v.to_str().ok())
         .and_then(|s| s.strip_prefix("Bearer "))
     {
-        let _ = sqlx::query("DELETE FROM sessions WHERE token = ?").bind(tok).execute(pool).await;
+        let _ = sqlx::query("DELETE FROM sessions WHERE token = ?").bind(tok).execute(&pool).await;
     }
     Ok(Json(json!({ "ok": true })))
 }
@@ -333,7 +346,7 @@ async fn list(
     for b in binds {
         qq = match b { W::I(v) => qq.bind(v), W::S(v) => qq.bind(v) };
     }
-    let rows = qq.fetch_all(pool).await?;
+    let rows = qq.fetch_all(&pool).await?;
     Ok(Json(Value::Array(rows.iter().map(row_to_json).collect())))
 }
 
@@ -350,13 +363,13 @@ async fn detail(
     let sp = spec(&res).ok_or_else(|| ApiError::nf("recurso desconocido"))?;
     let row = sqlx::query(&format!("SELECT * FROM {} WHERE id = ?", sp.table))
         .bind(id)
-        .fetch_optional(pool)
+        .fetch_optional(&pool)
         .await?
         .ok_or_else(|| ApiError::nf("no encontrado"))?;
     if res == "tickets" {
         let lines = sqlx::query("SELECT * FROM ticket_lines WHERE ticket_id = ? ORDER BY id")
             .bind(id)
-            .fetch_all(pool)
+            .fetch_all(&pool)
             .await?;
         return Ok(Json(json!({
             "ticket": row_to_json(&row),
@@ -399,7 +412,7 @@ async fn create(
             obj.insert("active".into(), json!(1));
         }
     }
-    let id = insert_obj(pool, sp.table, sp.cols, &obj).await?;
+    let id = insert_obj(&pool, sp.table, sp.cols, &obj).await?;
     obj.insert("id".into(), json!(id));
     Ok(Json(obj).into_response())
 }
@@ -436,7 +449,7 @@ async fn update(
             None => { obj.remove("password"); }
         }
     }
-    update_obj(pool, sp.table, sp.cols, id, &obj).await?;
+    update_obj(&pool, sp.table, sp.cols, id, &obj).await?;
     obj.insert("id".into(), json!(id));
     Ok(Json(obj).into_response())
 }
@@ -454,12 +467,12 @@ async fn remove(
     let sp = spec(&res).ok_or_else(|| ApiError::nf("recurso desconocido"))?;
     sqlx::query(&format!("DELETE FROM {} WHERE id = ?", sp.table))
         .bind(id)
-        .execute(pool)
+        .execute(&pool)
         .await?;
     if res == "tickets" {
         let _ = sqlx::query("DELETE FROM ticket_lines WHERE ticket_id = ?")
             .bind(id)
-            .execute(pool)
+            .execute(&pool)
             .await;
     }
     Ok(Json(json!({ "ok": true })))
@@ -670,7 +683,7 @@ async fn report_sales(
     )
     .bind(from)
     .bind(to)
-    .fetch_all(pool)
+    .fetch_all(&pool)
     .await?;
     let mut out: Vec<Value> = Vec::new();
     let mut ids: Vec<i64> = Vec::new();
@@ -688,7 +701,7 @@ async fn report_sales(
         for i in &ids {
             qq = qq.bind(i);
         }
-        let lines = qq.fetch_all(pool).await?;
+        let lines = qq.fetch_all(&pool).await?;
         for l in &lines {
             let lj = row_to_json(&l);
             if let Some(tid) = lj["ticket_id"].as_i64() {
@@ -705,7 +718,7 @@ async fn report_sales(
 async fn get_config(State(st): State<AppState>, headers: HeaderMap) -> Result<Json<Value>, ApiError> {
     let _ = auth(&st, &headers).await?;
     let pool = pool(&st)?;
-    let rows = sqlx::query("SELECT k, v FROM config").fetch_all(pool).await?;
+    let rows = sqlx::query("SELECT k, v FROM config").fetch_all(&pool).await?;
     let mut m = Map::new();
     for r in &rows {
         let k = r.try_get::<String, _>("k").unwrap_or_default();
@@ -735,7 +748,7 @@ async fn put_config(
         sqlx::query("INSERT INTO config (k, v) VALUES (?, ?) ON DUPLICATE KEY UPDATE v = VALUES(v)")
             .bind(k)
             .bind(s)
-            .execute(pool)
+            .execute(&pool)
             .await?;
     }
     Ok(Json(json!({ "ok": true })))
@@ -763,7 +776,7 @@ async fn scale_read(
 ) -> Result<Json<Value>, ApiError> {
     let _ = auth(&st, &headers).await?;
     let pool = pool(&st)?;
-    let cfg = fetch_config(pool).await?;
+    let cfg = fetch_config(&pool).await?;
     let port = q
         .get("port")
         .cloned()
@@ -853,7 +866,7 @@ async fn print_escpos(
 ) -> Result<Json<Value>, ApiError> {
     let _ = auth(&st, &headers).await?;
     let pool = pool(&st)?;
-    let cfg = fetch_config(pool).await?;
+    let cfg = fetch_config(&pool).await?;
     let text = body.get("text").and_then(|v| v.as_str()).unwrap_or("").to_string();
     if text.trim().is_empty() {
         return Err(ApiError::bad("texto vacío"));
@@ -908,4 +921,72 @@ async fn fetch_config(pool: &MySqlPool) -> Result<HashMap<String, String>, ApiEr
         }
     }
     Ok(m)
+}
+
+// ------------------------------------------- configuración avanzada
+// Cambio de base de datos (local o en la nube): requiere sesión de admin + contraseña.
+const ADV_PASS_HASH: &str = "$2b$10$8kXpHLa0hb5H7SWjng1FT.M2InzSHYMbCnYI1HhEB4xt3PHQSoi0K";
+
+async fn adv_auth(st: &AppState, h: &HeaderMap, body: &Value) -> Result<(), ApiError> {
+    let u = auth(st, h).await?;
+    if !role_ok(&u, &["admin"]) {
+        return Err(ApiError::forbidden());
+    }
+    let pass = body.get("password").and_then(|v| v.as_str()).unwrap_or("");
+    if !bcrypt::verify(pass, ADV_PASS_HASH).unwrap_or(false) {
+        return Err(ApiError::new(StatusCode::UNAUTHORIZED, "contraseña incorrecta"));
+    }
+    Ok(())
+}
+
+async fn adv_unlock(
+    State(st): State<AppState>,
+    h: HeaderMap,
+    Json(body): Json<Value>,
+) -> Result<Json<Value>, ApiError> {
+    adv_auth(&st, &h, &body).await?;
+    Ok(Json(json!({ "ok": true, "db_url": crate::db_url() })))
+}
+
+/// Conecta a la BD indicada, crea el esquema y (opción export) copia los datos
+/// actuales. Al guardar se fija la URL en multipoint.conf y se activa el pool.
+async fn adv_apply(
+    State(st): State<AppState>,
+    h: HeaderMap,
+    Json(body): Json<Value>,
+) -> Result<Json<Value>, ApiError> {
+    adv_auth(&st, &h, &body).await?;
+    let url = body
+        .get("db_url")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .trim()
+        .to_string();
+    let action = body.get("action").and_then(|v| v.as_str()).unwrap_or("seed");
+    if url.is_empty() {
+        return Err(ApiError::bad("falta la URL de la base de datos"));
+    }
+    if !url.starts_with("mysql://") {
+        return Err(ApiError::bad("la URL debe empezar con mysql:// (MySQL o MariaDB)"));
+    }
+    if action != "seed" && action != "export" {
+        return Err(ApiError::bad("opción no válida"));
+    }
+    let new = crate::db::try_connect(&url)
+        .await
+        .map_err(|e| ApiError::bad(format!("sin conexión al servidor: {e}")))?;
+    crate::db::init(&new)
+        .await
+        .map_err(|e| ApiError::bad(format!("preparando la base de datos: {e}")))?;
+    if action == "export" {
+        let old = pool(&st)?;
+        crate::db::copy_data(&old, &new)
+            .await
+            .map_err(|e| ApiError::bad(format!("copiando los datos: {e}")))?;
+    }
+    crate::save_conf_db(&url)
+        .map_err(|e| ApiError::new(StatusCode::INTERNAL_SERVER_ERROR, format!("guardando multipoint.conf: {e}")))?;
+    st.set_pool(Some(new));
+    println!("[db] base de datos cambiada a '{url}' ({action})");
+    Ok(Json(json!({ "ok": true })))
 }

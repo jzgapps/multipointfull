@@ -1,5 +1,5 @@
 use sqlx::mysql::MySqlPoolOptions;
-use sqlx::MySqlPool;
+use sqlx::{Column, MySqlPool, Row};
 
 pub fn now_ms() -> i64 {
     std::time::SystemTime::now()
@@ -10,18 +10,74 @@ pub fn now_ms() -> i64 {
 
 /// Conecta al servidor MySQL/MariaDB (URL configurable: local o remota).
 pub async fn connect(url: &str) -> Option<MySqlPool> {
-    match MySqlPoolOptions::new()
-        .max_connections(10)
-        .acquire_timeout(std::time::Duration::from_secs(5))
-        .connect(url)
-        .await
-    {
+    match try_connect(url).await {
         Ok(p) => Some(p),
         Err(e) => {
             eprintln!("[db] sin conexion a '{url}': {e}");
             None
         }
     }
+}
+
+/// Igual que connect pero devolviendo el motivo del fallo (Configuración avanzada).
+pub async fn try_connect(url: &str) -> Result<MySqlPool, String> {
+    MySqlPoolOptions::new()
+        .max_connections(10)
+        .acquire_timeout(std::time::Duration::from_secs(5))
+        .connect(url)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+const COPY_TABLES: &[&str] = &[
+    "users", "departments", "products", "inventory_movements", "registers",
+    "tickets", "ticket_lines", "customers", "customer_payments", "suppliers",
+    "purchases", "purchase_lines", "invoices", "config",
+];
+
+/// Vuelca todos los datos de `from` hacia `to` (que se vacía tabla a tabla).
+/// No copia `sessions`: al cambiar de base de datos se cierra la sesión.
+pub async fn copy_data(from: &MySqlPool, to: &MySqlPool) -> Result<(), String> {
+    for t in COPY_TABLES {
+        let rows = sqlx::query(&format!("SELECT * FROM {t}"))
+            .fetch_all(from)
+            .await
+            .map_err(|e| format!("{t}: {e}"))?;
+        sqlx::query(&format!("DELETE FROM {t}"))
+            .execute(to)
+            .await
+            .map_err(|e| format!("{t}: {e}"))?;
+        if rows.is_empty() {
+            continue;
+        }
+        let cols: Vec<String> = rows[0].columns().iter().map(|c| c.name().to_string()).collect();
+        let sql = format!(
+            "INSERT INTO {t} ({}) VALUES ({})",
+            cols.join(", "),
+            vec!["?"; cols.len()].join(", ")
+        );
+        for row in &rows {
+            let j = crate::api::row_to_json(row);
+            let mut q = sqlx::query(&sql);
+            for c in &cols {
+                let v = &j[c.as_str()];
+                // valores propios (sin préstamos) para no pelear con las vidas de sqlx
+                q = if let Some(i) = v.as_i64() {
+                    q.bind(i)
+                } else if let Some(f) = v.as_f64() {
+                    q.bind(f)
+                } else if let Some(s) = v.as_str() {
+                    q.bind(s.to_string())
+                } else if v.is_null() {
+                    q.bind::<Option<String>>(None)
+                } else {
+                    q.bind(v.to_string())
+                };
+            }
+            q.execute(to).await.map_err(|e| format!("{t}: {e}"))?;
+        }
+    }
+    Ok(())
 }
 
 /// Crea las tablas si no existen y siembra datos iniciales.

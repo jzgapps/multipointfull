@@ -2149,6 +2149,12 @@ async function renderConfig() {
           </div>
           ${server ? '' : '<button class="btn btn-bad btn-block" id="cf-reset" style="margin-top:10px">🗑 Borrar todos los datos del navegador</button>'}
         </div>
+        ${server && Store.user && Store.user.role === 'admin' ? `
+        <div class="card">
+          <h3 style="margin-bottom:10px">Configuración avanzada</h3>
+          <p class="muted" style="font-size:12px">Cambia la base de datos del sistema (local o en la nube), genera la información semilla o exporta la información actual hacia ella. Requiere contraseña.</p>
+          <button class="btn btn-block" id="cf-adv">Cambiar base de datos…</button>
+        </div>` : ''}
       </div>
     </div>`;
   const collect = () => ({
@@ -2215,6 +2221,68 @@ async function renderConfig() {
     if (!confirm('¿Borrar TODOS los datos de este navegador?')) return;
     Object.keys(localStorage).filter((k) => k.startsWith('mp.')).forEach((k) => localStorage.removeItem(k));
     location.reload();
+  };
+  if ($('#cf-adv')) $('#cf-adv').onclick = advConfig;
+}
+
+/* ================================================================
+   CONFIGURACIÓN AVANZADA: cambio de base de datos (con contraseña)
+   ================================================================ */
+function advConfig() {
+  const m = modal(`<h3>Configuración avanzada</h3>
+    <p class="muted">Introduce la contraseña de administración para cambiar la base de datos.</p>
+    <label class="fl">Contraseña</label>
+    <input type="password" id="adv-pass" autocomplete="off">
+    <div id="adv-msg" class="bad" style="font-size:12px;min-height:16px"></div>
+    <div class="modal-actions">
+      <button class="btn" id="adv-cancel">Cancelar</button>
+      <button class="btn btn-primary" id="adv-ok">Continuar</button>
+    </div>`);
+  $('#adv-cancel', m).onclick = closeModal;
+  $('#adv-pass', m).addEventListener('keydown', (e) => { if (e.key === 'Enter') $('#adv-ok', m).click(); });
+  $('#adv-ok', m).onclick = async () => {
+    try {
+      const r = await Store.req('POST', 'api/advanced/unlock', { password: $('#adv-pass', m).value });
+      advForm($('#adv-pass', m).value, r.db_url || '');
+    } catch (e) { $('#adv-msg', m).textContent = e.message; }
+  };
+  setTimeout(() => $('#adv-pass', m).focus(), 50);
+}
+
+function advForm(pass, dbUrl) {
+  const m = modal(`<h3>Cambio de base de datos</h3>
+    <label class="fl">URL de la base de datos (MySQL o MariaDB, local o en la nube)</label>
+    <input id="adv-url" value="${esc(dbUrl)}" placeholder="mysql://usuario:contrasena@host:3306/base" spellcheck="false">
+    <p class="muted" style="font-size:12px">Si el servidor remoto exige TLS, añade <b>?ssl-mode=REQUIRED</b> al final de la URL.</p>
+    <label class="fl">Qué datos se cargan</label>
+    <select id="adv-act">
+      <option value="export">Exportar la información actual hacia el nuevo servidor</option>
+      <option value="seed">Generar la información semilla (como al iniciar el programa)</option>
+    </select>
+    <p class="muted" style="font-size:12px">Al guardar, la aplicación cierra la sesión y vuelve a arrancar contra la nueva base de datos.</p>
+    <div class="modal-actions">
+      <button class="btn" id="adv-back">Volver</button>
+      <button class="btn btn-primary" id="adv-save">Guardar y aplicar</button>
+    </div>`);
+  $('#adv-back', m).onclick = advConfig;
+  $('#adv-save', m).onclick = async () => {
+    const url = $('#adv-url', m).value.trim();
+    const action = $('#adv-act', m).value;
+    if (!url) { toast('Escribe la URL de la base de datos', true); return; }
+    if (action === 'export' && !confirm('Se copiará la información ACTUAL hacia el nuevo servidor (se sobrescribirá lo que ya tenga). ¿Continuar?')) return;
+    const btn = $('#adv-save', m);
+    btn.disabled = true; btn.textContent = 'Aplicando…';
+    try {
+      await Store.req('POST', 'api/advanced/apply', { password: pass, db_url: url, action });
+      toast('Configuración guardada. Cerrando sesión…');
+      setTimeout(async () => {
+        try { await Store.logout(); } catch (e) { /* nada */ }
+        location.reload();
+      }, 2500);
+    } catch (e) {
+      toast(e.message, true);
+      btn.disabled = false; btn.textContent = 'Guardar y aplicar';
+    }
   };
 }
 

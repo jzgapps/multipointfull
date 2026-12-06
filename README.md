@@ -2,7 +2,7 @@
 
 Sistema de **Punto de Venta (PDV)** para abarrotes, tiendas y minimercados, reescrito desde cero en **Rust** con las mismas funciones que el original *Abarrotes Punto de Venta* (ver `ANALISIS.md`).
 
-**Versión actual: 1.1.2**
+**Versión actual: 1.1.3**
 
 | Cómo usarlo | Dónde | Almacenamiento |
 |---|---|---|
@@ -28,6 +28,7 @@ El frontend detecta solo si hay servidor (`/api/health`): si responde, usa la AP
 - **Usuarios**: roles `admin`, `supervisor`, `vendedor`, `cajero` con permisos por módulo.
 - **Dispositivos** (solo modo servidor): báscula por puerto serie e impresión ESC/POS.
 - **Configuración**: datos fiscales, encabezado/pie del ticket, exportar/importar respaldo JSON (y respaldo automático diario en el servidor).
+- **Configuración avanzada** (solo servidor, con contraseña): cambiar la base de datos del sistema (local o en la nube).
 
 ## Instalación en Windows
 
@@ -77,6 +78,7 @@ Especiales: `POST /api/tickets {ticket,lines}` (cierra venta ⇒ descuenta stock
 - **v1.1.0** — localización Colombia: NIT, IVA 19 %, `es-CO`/COP, factura DIAN simulada con CUFE, regímenes y tipos de operación colombianos.
 - **v1.1.1** — venta a crédito con abono, cotizaciones, notas de venta en el ticket, facturas en PDF (ver/imprimir/guardar), alta masiva de productos y clientes por CSV.
 - **v1.1.2** — **exportación a CSV** de productos, clientes, facturas, compras e inventario (productos/clientes con la misma estructura que las plantillas); **icono propio** para el `.exe` (icono verde con “M”) y favicon del sitio web.
+- **v1.1.3** — configuración avanzada del sistema.
 
 ## Licencia
 

@@ -7,6 +7,7 @@ use axum::{
     response::{IntoResponse, Response},
     routing::get,
 };
+use std::sync::{Arc, RwLock};
 
 // Frontend embebido en el binario (el .exe es autónomo)…
 const INDEX_HTML: &str = include_str!("../../index.html");
@@ -71,15 +72,41 @@ fn read_conf(key: &str) -> Option<String> {
     None
 }
 
+/// URL de la BD vigente: variable de entorno, multipoint.conf o local por defecto.
+pub fn db_url() -> String {
+    std::env::var("MP_DB")
+        .ok()
+        .or_else(|| read_conf("MP_DB"))
+        .unwrap_or_else(|| "mysql://multipoint:multipoint@127.0.0.1:3306/multipointfull".to_string())
+}
+
+/// Escribe MP_DB en multipoint.conf sin tocar las demás líneas.
+fn save_conf_db(url: &str) -> Result<(), String> {
+    let path = std::env::current_exe()
+        .map_err(|e| e.to_string())?
+        .parent()
+        .ok_or("sin directorio del ejecutable")?
+        .join("multipoint.conf");
+    let mut lines: Vec<String> = std::fs::read_to_string(&path)
+        .map(|t| t.lines().map(|l| l.to_string()).collect())
+        .unwrap_or_default();
+    let mut found = false;
+    for l in &mut lines {
+        if l.split_once('=').map(|(k, _)| k.trim() == "MP_DB").unwrap_or(false) {
+            *l = format!("MP_DB={url}");
+            found = true;
+        }
+    }
+    if !found {
+        lines.push(format!("MP_DB={url}"));
+    }
+    std::fs::write(&path, lines.join("\n") + "\n").map_err(|e| e.to_string())
+}
+
 #[tokio::main]
 async fn main() {
     // Base de datos configurable: variable de entorno, multipoint.conf o local por defecto
-    let db_url = std::env::var("MP_DB")
-        .ok()
-        .or_else(|| read_conf("MP_DB"))
-        .unwrap_or_else(|| {
-            "mysql://multipoint:multipoint@127.0.0.1:3306/multipointfull".to_string()
-        });
+    let db_url = db_url();
     let port: u16 = std::env::var("MP_PORT")
         .ok()
         .or_else(|| read_conf("MP_PORT"))
@@ -98,20 +125,24 @@ async fn main() {
     }
 
     // Respaldo automático: vuelca todas las tablas a respaldos/ junto al .exe
-    // (al arrancar y cada 24 h, conservando los últimos 7 archivos).
-    if let Some(p) = pool.clone() {
+    // (al arrancar y cada 24 h, conservando los últimos 7 archivos). Lee el pool
+    // vigente en cada vuelta: puede cambiar desde Configuración avanzada.
+    let st = AppState { pool: Arc::new(RwLock::new(pool)) };
+    {
+        let st = st.clone();
         tokio::spawn(async move {
             tokio::time::sleep(std::time::Duration::from_secs(5)).await;
             loop {
-                if let Err(e) = backup_now(&p).await {
-                    eprintln!("[backup] {e}");
+                let cur = st.pool.read().ok().and_then(|g| g.clone());
+                if let Some(p) = cur {
+                    if let Err(e) = backup_now(&p).await {
+                        eprintln!("[backup] {e}");
+                    }
                 }
                 tokio::time::sleep(std::time::Duration::from_secs(24 * 3600)).await;
             }
         });
     }
-
-    let st = AppState { pool };
     let app = api::router(st)
         .route("/", get(index))
         .route("/index.html", get(index))
