@@ -2,7 +2,7 @@
 
 Sistema de **Punto de Venta (PDV)** para abarrotes, tiendas y minimercados, reescrito desde cero en **Rust** con las mismas funciones que el original *Abarrotes Punto de Venta* (ver `ANALISIS.md`).
 
-**Versión actual: 1.1.1**
+**Versión actual: 1.1.2**
 
 | Cómo usarlo | Dónde | Almacenamiento |
 |---|---|---|
@@ -18,13 +18,13 @@ El frontend detecta solo si hay servidor (`/api/health`): si responde, usa la AP
 - **Venta**: búsqueda por código de barras / nombre, carritos abiertos en pestañas, descuentos, notas de venta, cobro con cambio e impresión de ticket.
 - **Venta a crédito**: cobro con método *Crédito* (requiere cliente), **abono inicial** en el mismo momento de la venta y saldo por cliente; abonos posteriores y cargos extra desde el módulo de Clientes.
 - **Cotizaciones**: guardar el carrito como cotización sin descontar inventario ni tocar la caja, y convertirla en venta con un clic desde el historial.
-- **Productos / Departamentos**: catálogo con costo, precio, IVA, stock, unidad y stock mínimo. **Alta masiva por CSV** con plantilla descargable y validación fila por fila.
-- **Clientes**: NIT, datos de contacto, límite de crédito, saldo, historial y **alta masiva por CSV**.
-- **Inventario**: entradas, salidas y ajustes; alertas de stock mínimo.
-- **Compras / Proveedores**: recepción con entrada automática a inventario.
+- **Productos / Departamentos**: catálogo con costo, precio, IVA, stock, unidad y stock mínimo. **Alta masiva por CSV** con plantilla descargable y validación fila por fila, y **exportación a CSV** con la misma estructura.
+- **Clientes**: NIT, datos de contacto, límite de crédito, saldo, historial y **alta masiva / exportación por CSV**.
+- **Inventario**: entradas, salidas y ajustes; alertas de stock mínimo; **movimientos exportables a CSV**.
+- **Compras / Proveedores**: recepción con entrada automática a inventario e **historial exportable a CSV**.
 - **Caja**: apertura con fondo inicial, ventas por método de pago (efectivo, tarjeta, otro y crédito) y corte con esperado vs. contado.
 - **Reportes**: ventas por período y departamento, productos más vendidos, inventario valorizado y utilidades.
-- **Facturación**: simulador de factura electrónica colombiana (XML DIAN con CUFE — *sin timbrado, sin valor fiscal*). **Las facturas emitidas se pueden ver en pantalla, imprimir o guardar como PDF** y descargar su XML.
+- **Facturación**: simulador de factura electrónica colombiana (XML DIAN con CUFE — *sin timbrado, sin valor fiscal*). **Las facturas emitidas se pueden ver en pantalla, imprimir o guardar como PDF**, descargar su XML y **exportar su listado a CSV**.
 - **Usuarios**: roles `admin`, `supervisor`, `vendedor`, `cajero` con permisos por módulo.
 - **Dispositivos** (solo modo servidor): báscula por puerto serie e impresión ESC/POS.
 - **Configuración**: datos fiscales, encabezado/pie del ticket, exportar/importar respaldo JSON (y respaldo automático diario en el servidor).
@@ -76,6 +76,7 @@ Especiales: `POST /api/tickets {ticket,lines}` (cierra venta ⇒ descuenta stock
 - **v1.0.0** — primera versión: POS completo + facturación simulada.
 - **v1.1.0** — localización Colombia: NIT, IVA 19 %, `es-CO`/COP, factura DIAN simulada con CUFE, regímenes y tipos de operación colombianos.
 - **v1.1.1** — venta a crédito con abono, cotizaciones, notas de venta en el ticket, facturas en PDF (ver/imprimir/guardar), alta masiva de productos y clientes por CSV.
+- **v1.1.2** — **exportación a CSV** de productos, clientes, facturas, compras e inventario (productos/clientes con la misma estructura que las plantillas); **icono propio** para el `.exe` (icono verde con “M”) y favicon del sitio web.
 
 ## Licencia
 

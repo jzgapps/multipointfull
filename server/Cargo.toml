@@ -1,6 +1,6 @@
 [package]
 name = "multipoint-server"
-version = "1.1.1"
+version = "1.1.2"
 edition = "2021"
 description = "MultiPointFull - PDV en Rust (servidor web + MySQL/MariaDB configurable)"
 
@@ -13,6 +13,9 @@ sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio",
 bcrypt = "0.19"
 rand = "0.8"
 serialport = "4"
+
+[target.'cfg(windows)'.build-dependencies]
+winres = "0.1"
 
 [profile.release]
 strip = true

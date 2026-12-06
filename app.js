@@ -952,6 +952,7 @@ async function renderProductos() {
       <div class="row" style="gap:6px">
         <button class="btn" id="prod-tpl">⬇ Plantilla CSV</button>
         <button class="btn" id="prod-imp">⬆ Importar CSV</button>
+        <button class="btn" id="prod-exp">⬇ Exportar CSV</button>
         <button class="btn btn-primary" id="prod-new">+ Nuevo producto</button>
       </div>
       <input type="file" id="prod-file" accept=".csv,text/csv" style="display:none">
@@ -987,6 +988,7 @@ async function renderProductos() {
   });
   $('#prod-tpl').onclick = () => downloadCsvTemplate('products');
   $('#prod-imp').onclick = () => $('#prod-file').click();
+  $('#prod-exp').onclick = () => exportCsv('products');
   $('#prod-file').onchange = (e) => { const f = e.target.files[0]; e.target.value = ''; importCsvRows('products', f); };
   $('#prod-tbl').onclick = async (e) => {
     const ed = e.target.closest('[data-edit]'), dl = e.target.closest('[data-del]');
@@ -1093,7 +1095,9 @@ async function renderInventario() {
       ${low.map((p) => `<tr><td>${esc(p.name)}</td><td class="num bad">${p.stock}</td><td class="num">${p.min_stock}</td></tr>`).join('')}
       </tbody></table></div>` : ''}
     ${inventoryReportHtml(S.products)}
-    <div class="card"><h3 style="margin-bottom:8px">Movimientos recientes</h3>
+    <div class="card"><div class="row spread" style="margin-bottom:8px">
+      <h3 style="margin:0">Movimientos recientes</h3>
+      <button class="btn" id="mv-exp">⬇ CSV</button></div>
       <div class="tbl-wrap"><table class="tbl">
         <thead><tr><th>Fecha</th><th>Producto</th><th>Tipo</th><th class="num">Cantidad</th><th>Motivo</th></tr></thead>
         <tbody>${movs.map((mv) => `<tr>
@@ -1124,6 +1128,7 @@ async function renderInventario() {
       renderInventario();
     } catch (e) { toast(e.message, true); }
   };
+  $('#mv-exp').onclick = () => exportCsv('movements');
 }
 
 function prodName(id) {
@@ -1178,6 +1183,7 @@ async function renderClientes() {
       <div class="row" style="gap:6px">
         <button class="btn" id="cl-tpl">⬇ Plantilla CSV</button>
         <button class="btn" id="cl-imp">⬆ Importar CSV</button>
+        <button class="btn" id="cl-exp">⬇ Exportar CSV</button>
         <button class="btn btn-primary" id="cl-new">+ Nuevo cliente</button>
       </div>
       <input type="file" id="cl-file" accept=".csv,text/csv" style="display:none">
@@ -1203,6 +1209,7 @@ async function renderClientes() {
   $('#cl-q').oninput = draw;
   $('#cl-tpl').onclick = () => downloadCsvTemplate('customers');
   $('#cl-imp').onclick = () => $('#cl-file').click();
+  $('#cl-exp').onclick = () => exportCsv('customers');
   $('#cl-file').onchange = (e) => { const f = e.target.files[0]; e.target.value = ''; importCsvRows('customers', f); };
   $('#cl-new').onclick = () => customerModal(null, async (c, isNew) => {
     if (isNew) await Store.save('customers', { ...c, created_at: now() });
@@ -1337,7 +1344,9 @@ async function renderCompras() {
           <button class="btn btn-sm btn-bad" data-supdel="${s.id}">✕</button></td></tr>`).join('') ||
           '<tr><td class="muted">Sin proveedores</td></tr>'}
         </tbody></table>
-        <h3 style="margin:16px 0 10px">Historial de compras</h3>
+        <div class="row spread" style="margin:16px 0 10px">
+          <h3 style="margin:0">Historial de compras</h3>
+          <button class="btn" id="pu-exp">⬇ CSV</button></div>
         <div class="tbl-wrap" style="max-height:300px"><table class="tbl">
           <thead><tr><th>Fecha</th><th>Proveedor</th><th>Ref</th><th class="num">Total</th></tr></thead>
           <tbody>${purchases.map((p) => `<tr><td>${fmtD(p.created_at)}</td>
@@ -1365,6 +1374,7 @@ async function renderCompras() {
     $('#pu-total').textContent = money(S.purchase.lines.reduce((s, l) => s + l.qty * l.cost, 0));
   };
   drawLines();
+  $('#pu-exp').onclick = () => exportCsv('purchases');
 
   $('#pu-sup').onchange = (e) => { S.purchase.supplier_id = e.target.value ? Number(e.target.value) : null; };
   $('#pu-ref').oninput = (e) => { S.purchase.invoice_ref = e.target.value; };
@@ -1701,7 +1711,9 @@ async function renderFactura() {
         <div id="fa-result" style="margin-top:12px"></div>
       </div>
       <div class="card">
-        <h3 style="margin-bottom:8px">Facturas emitidas</h3>
+        <div class="row spread" style="margin-bottom:8px">
+          <h3 style="margin:0">Facturas emitidas</h3>
+          <button class="btn" id="fa-exp">⬇ CSV</button></div>
         <div class="tbl-wrap"><table class="tbl">
           <thead><tr><th>Fecha</th><th>CUFE</th><th>Cliente</th><th class="num">Total</th><th></th></tr></thead>
           <tbody>${invoices.length ? invoices.map((f) => `<tr><td>${fmtDT(f.created_at)}</td>
@@ -1739,6 +1751,7 @@ async function renderFactura() {
       renderFactura();
     } catch (e) { toast(e.message, true); }
   };
+  $('#fa-exp').onclick = () => exportCsv('invoices');
   $('.tbl tbody').onclick = (e) => {
     const x = e.target.closest('[data-fxml]');
     const p = e.target.closest('[data-fpdf]');
@@ -1959,6 +1972,59 @@ async function importCsvRows(kind, file) {
     <div class="modal-actions"><button class="btn btn-primary" id="imp-ok">Aceptar</button></div>`);
   $('#imp-ok', m).onclick = () => { closeModal(); navigate(kind === 'products' ? 'productos' : 'clientes'); };
   if (ok) toast(`${ok} ${noun} importados`);
+}
+
+/* ================================================================
+   EXPORTACIÓN A CSV (misma estructura que las plantillas de importación)
+   ================================================================ */
+const csvCell = (v) => {
+  const s = v == null ? '' : String(v);
+  return /[;\n\r"]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+};
+
+/* fecha legible y que Excel entiende: 2026-12-05 14:30:00 (hora local) */
+const csvDT = (ms) => {
+  const d = new Date(Number(ms) || 0), p = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+};
+
+async function exportCsv(kind) {
+  let file, cols, rows;
+  if (kind === 'products' || kind === 'customers') {
+    const t = CSV_TPL[kind];
+    cols = t.cols; // idénticas a la plantilla → el archivo re-importa sin tocar nada
+    file = t.file.replace('plantilla_', 'export_');
+    const list = await Store.list(kind);
+    if (kind === 'products') {
+      const deps = await Store.list('departments');
+      const dn = (id) => (deps.find((d) => Number(d.id) === Number(id)) || {}).name || '';
+      rows = list.map((p) => [p.name, p.sku, dn(p.department_id), p.barcode, p.cost, p.price, p.tax_pct, p.stock, p.unit, p.min_stock]);
+    } else {
+      rows = list.map((c) => [c.name, c.nit || c.rfc || '', c.phone, c.email, c.address, c.credit_limit]);
+    }
+  } else if (kind === 'invoices') {
+    file = 'export_facturas.csv';
+    cols = ['fecha', 'cufe', 'nit', 'razon_social', 'tipo_operacion', 'regimen', 'total'];
+    const list = await Store.list('invoices');
+    rows = list.map((f) => [csvDT(f.created_at), f.cufe || f.uuid || '', f.nit_cliente, f.razon_social, f.tipo_operacion, f.regimen, f.total]);
+  } else if (kind === 'purchases') {
+    file = 'export_compras.csv';
+    cols = ['fecha', 'proveedor', 'referencia', 'total'];
+    const sups = await Store.list('suppliers');
+    const list = await Store.list('purchases');
+    rows = list.map((p) => [csvDT(p.created_at),
+      (sups.find((s) => Number(s.id) === Number(p.supplier_id)) || {}).name || '', p.invoice_ref || '', p.total]);
+  } else { // movements (inventario)
+    file = 'export_inventario.csv';
+    cols = ['fecha', 'producto', 'tipo', 'cantidad', 'motivo', 'referencia'];
+    const prods = await Store.list('products');
+    const list = await Store.list('inventory_movements');
+    rows = list.map((m) => [csvDT(m.created_at),
+      (prods.find((x) => Number(x.id) === Number(m.product_id)) || {}).name || '', m.type, m.qty, m.reason || '', m.ref || '']);
+  }
+  const txt = '\uFEFF' + cols.join(';') + '\n' + rows.map((r) => r.map(csvCell).join(';')).join('\n') + '\n';
+  downloadText(file, txt, 'text/csv;charset=utf-8');
+  toast(`${rows.length} filas exportadas`);
 }
 
 /* ================================================================
