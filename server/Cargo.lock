@@ -842,8 +842,8 @@ dependencies = [
 ]
 
 [[package]]
-name = "multipoint-server"
-version = "1.1.4"
+name = "multipoint-core"
+version = "1.2.0"
 dependencies = [
  "axum",
  "bcrypt",
@@ -852,6 +852,14 @@ dependencies = [
  "serde_json",
  "serialport",
  "sqlx",
+ "tokio",
+]
+
+[[package]]
+name = "multipoint-server"
+version = "1.2.0"
+dependencies = [
+ "multipoint-core",
  "tokio",
  "winres",
 ]

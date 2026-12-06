@@ -1,0 +1,16 @@
+[package]
+name = "multipoint-desktop"
+version = "1.2.0"
+edition = "2021"
+description = "MultiPointFull - aplicación de escritorio nativa (Tauri + WebView2)"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = ["devtools"] }
+multipoint-core = { path = "../core" }
+
+[profile.release]
+strip = true
+opt-level = 2

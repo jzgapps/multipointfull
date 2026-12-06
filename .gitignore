@@ -1,5 +1,7 @@
 # Rust
 server/target/
+core/target/
+desktop/target/
 server/Cargo.lock.orig
 
 # credenciales locales de BD (contraseña generada por setup-db.ps1)
@@ -15,3 +17,6 @@ server/run.err
 *.pdb
 .DS_Store
 node_modules/
+
+# generado por tauri-build
+desktop/gen/
