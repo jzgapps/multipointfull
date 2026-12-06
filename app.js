@@ -550,7 +550,9 @@ async function renderVenta() {
   inp.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') {
       const first = $('#search-results div');
-      if (first) first.click();
+      // sin coincidencias (o caja "Sin resultados") → validar y dar de alta
+      if (first && first.dataset.id) first.click();
+      else altaRapida(inp.value);
       e.preventDefault();
     }
     if (e.key === 'Escape') $('#search-results').classList.add('hidden');
@@ -616,6 +618,69 @@ function addLine(p) {
     tax_pct: Number(p.tax_pct) || 0, discount_pct: 0,
   });
   drawCart();
+}
+
+const normTxt = (s) => String(s == null ? '' : s).toLowerCase().trim();
+
+/* Coincidencia EXACTA por código de barras, SKU o nombre en la dada lista. */
+function matchProducto(list, q) {
+  const n = normTxt(q);
+  if (!n) return null;
+  return list.find((p) =>
+    (p.barcode && normTxt(p.barcode) === n) ||
+    (p.sku && normTxt(p.sku) === n) ||
+    normTxt(p.name) === n) || null;
+}
+
+/* Consulta la lista vigente (en servidor: la de la BD ahora, no la caché
+   de la vista) y devuelve la coincidencia exacta o null. */
+async function buscarProducto(q) {
+  const list = await Store.list('products');
+  S.products = list;
+  return matchProducto(list, q);
+}
+
+/* Enter sin resultados en la venta: se comprueba que el producto no exista
+   (consulta reciente) y, si es así, se abre el modal de alta con el mismo
+   formulario de la vista Productos. Si ya existía, se añade al ticket. */
+async function altaRapida(q) {
+  q = (q || '').trim();
+  if (!q) return;
+  let hit;
+  try { hit = await buscarProducto(q); } catch (e) { toast(e.message, true); return; }
+  if (hit) {
+    if (!hit.active) { toast('Producto inactivo: ' + hit.name, true); return; }
+    addLine(hit);
+    toast('Ya estaba creado: ' + hit.name);
+    $('#pos-search').value = '';
+    $('#pos-search').focus();
+    return;
+  }
+  const esCodigo = /^\d{4,}$/.test(q);
+  productModal({
+    name: esCodigo ? '' : q, sku: '', barcode: esCodigo ? q : '',
+    department_id: null, cost: 0, price: 0,
+    tax_pct: Number(S.config.tax_pct || 19), stock: 1, unit: 'pza', min_stock: 0, active: 1,
+  }, async (obj) => {
+    // segunda validación justo antes de guardar: evita duplicados si otro
+    // equipo creó el mismo producto mientras se completaba el modal
+    const list = await Store.list('products');
+    S.products = list;
+    const dup = matchProducto(list, obj.barcode) || matchProducto(list, obj.sku) || matchProducto(list, obj.name);
+    if (dup) {
+      if (dup.active) addLine(dup);
+      toast(dup.active ? 'Ese producto ya existía: ' + dup.name : 'Ese producto existe pero está inactivo: ' + dup.name, !dup.active);
+      $('#pos-search').value = '';
+      $('#pos-search').focus();
+      return;
+    }
+    const saved = await Store.save('products', obj);
+    S.products.push(saved);
+    addLine(saved);
+    toast('Producto creado y añadido al ticket: ' + saved.name);
+    $('#pos-search').value = '';
+    $('#pos-search').focus();
+  });
 }
 
 function drawCart() {
@@ -1016,7 +1081,7 @@ function deptName(id) {
 }
 
 function productModal(p, onSave) {
-  const isNew = !p;
+  const isNew = !p || !p.id;
   p = p || { sku: '', name: '', department_id: null, barcode: '', cost: 0, price: 0, tax_pct: Number(S.config.tax_pct || 19), stock: 0, unit: 'pza', min_stock: 0, active: 1 };
   const m = modal(`
     <h3>${isNew ? 'Nuevo producto' : 'Editar producto'}</h3>
@@ -1063,7 +1128,7 @@ function productModal(p, onSave) {
       tax_pct: Number($('#pm-tax', m).value || 0), stock: Number($('#pm-stock', m).value || 0),
       min_stock: Number($('#pm-min', m).value || 0), unit: $('#pm-unit', m).value,
       active: $('#pm-active', m).checked ? 1 : 0,
-    }, isNew).then(() => closeModal());
+    }, isNew).then(() => closeModal()).catch((e) => toast(e.message, true));
   };
 }
 

@@ -2,7 +2,7 @@
 
 Sistema de **Punto de Venta (PDV)** para abarrotes, tiendas y minimercados, reescrito desde cero en **Rust** con las mismas funciones que el original *Abarrotes Punto de Venta* (ver `ANALISIS.md`).
 
-**Versión actual: 1.1.3**
+**Versión actual: 1.1.4**
 
 | Cómo usarlo | Dónde | Almacenamiento |
 |---|---|---|
@@ -15,7 +15,7 @@ El frontend detecta solo si hay servidor (`/api/health`): si responde, usa la AP
 
 ## Qué puede hacer
 
-- **Venta**: búsqueda por código de barras / nombre, carritos abiertos en pestañas, descuentos, notas de venta, cobro con cambio e impresión de ticket.
+- **Venta**: búsqueda por código de barras / nombre, carritos abiertos en pestañas, descuentos, notas de venta, cobro con cambio e impresión de ticket. **Si el código escaneado no está en la base de datos, se ofrece crearlo al momento desde el ticket**.
 - **Venta a crédito**: cobro con método *Crédito* (requiere cliente), **abono inicial** en el mismo momento de la venta y saldo por cliente; abonos posteriores y cargos extra desde el módulo de Clientes.
 - **Cotizaciones**: guardar el carrito como cotización sin descontar inventario ni tocar la caja, y convertirla en venta con un clic desde el historial.
 - **Productos / Departamentos**: catálogo con costo, precio, IVA, stock, unidad y stock mínimo. **Alta masiva por CSV** con plantilla descargable y validación fila por fila, y **exportación a CSV** con la misma estructura.
@@ -79,6 +79,7 @@ Especiales: `POST /api/tickets {ticket,lines}` (cierra venta ⇒ descuenta stock
 - **v1.1.1** — venta a crédito con abono, cotizaciones, notas de venta en el ticket, facturas en PDF (ver/imprimir/guardar), alta masiva de productos y clientes por CSV.
 - **v1.1.2** — **exportación a CSV** de productos, clientes, facturas, compras e inventario (productos/clientes con la misma estructura que las plantillas); **icono propio** para el `.exe` (icono verde con “M”) y favicon del sitio web.
 - **v1.1.3** — configuración avanzada del sistema.
+- **v1.1.4** — alta rápida de productos desde la venta.
 
 ## Licencia
 
