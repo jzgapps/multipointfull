@@ -120,3 +120,11 @@ Reescritura completa en **Rust** del POS "Abarrotes Punto de Venta" v2.12 (Delph
 - [x] BD MariaDB (setup-db) + pruebas end-to-end
 - [x] Repo jzgapps/multipointfull + GitHub Pages
 - [x] Release v1.0.0 con .exe compilado
+
+## Regla de despliegue obligatorio (aplica a todo cambio)
+Cada vez que se haga un cambio (con aumento de versión o no), se debe compilar TODOS los .exe y desplegar en GH Pages:
+- Servidor: `cargo build --release` dentro de `server/` → `server/target/release/multipoint-server.exe`.
+- Escritorio: `tauri build` dentro de `desktop/` → `desktop/target/release/multipoint-desktop.exe` (y sus bundles MSI/NSIS).
+- GitHub Pages: los archivos de la raíz (`index.html`, `styles.css`, `app.js`) se suben a `main` y Pages despliega automáticamente.
+- Instalar ambos .exe en `%LOCALAPPDATA%\Programs\MultiPoint\` y verificar `http://127.0.0.1:8081/api/health` → versión correcta.
+- Al subir la versión, actualizar en TODAS las etiquetas de versión de la interfaz: `APP_VERSION` en `app.js` (se muestra en el login y en la barra superior junto al usuario), `version` en `desktop/tauri.conf.json`, `version` en `desktop/Cargo.toml`, `version` en `server/Cargo.toml` y `version` en `core/Cargo.toml`. Todas deben coincidir con el tag de release que se publique.

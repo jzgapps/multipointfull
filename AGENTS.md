@@ -21,3 +21,8 @@
 - Sin frameworks JS ni bundlers; sin dependencias innecesarias en Rust.
 - `shortcut:` en comentarios para límites conocidos.
 - **Al subir la versión del proyecto, actualizar en TODAS las etiquetas de versión de la interfaz**: la constante `APP_VERSION` en `app.js` (se muestra en el login y en la barra superior junto al usuario), `version` en `desktop/tauri.conf.json`, `version` en `desktop/Cargo.toml`, `version` en `server/Cargo.toml` y `version` en `core/Cargo.toml`. Todas deben coincidir con el tag de release que se publique.
+- **Cada vez que se haga un cambio (con aumento de versión o no), se debe compilar TODOS los .exe y desplegar en GH Pages**:
+  - Servidor: `cargo build --release` dentro de `server/` → `server/target/release/multipoint-server.exe`.
+  - Escritorio: `tauri build` dentro de `desktop/` → `desktop/target/release/multipoint-desktop.exe` (y sus bundles MSI/NSIS).
+  - GitHub Pages: los archivos de la raíz (`index.html`, `styles.css`, `app.js`) se suben a `main` y Pages despliega automáticamente.
+  - Instalar ambos .exe en `%LOCALAPPDATA%\Programs\MultiPoint\` y verificar `http://127.0.0.1:8081/api/health` → versión correcta.
