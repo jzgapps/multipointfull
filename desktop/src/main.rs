@@ -63,12 +63,12 @@ fn main() {
                                 .set_level(MessageLevel::Info)
                                 .set_title("Descarga completada")
                                 .set_description(format!(
-                                    "Se guardó el archivo en la carpeta {}.\n¿Que desea hacer?",
+                                    "Se guardó el archivo en la carpeta {}.\n¿Que desea hacer?\n\nSí - Abrir archivo\nNo - Abrir carpeta",
                                     p_str
                                 ))
                                 .set_buttons(MessageButtons::YesNoCancelCustom(
-                                    "Abrir archivo".into(),
-                                    "Abrir carpeta".into(),
+                                    "Sí".into(),
+                                    "No".into(),
                                     "Cancelar".into(),
                                 ))
                                 .show();

@@ -10,6 +10,7 @@ const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
 const round2 = (n) => Math.round((Number(n) + Number.EPSILON) * 100) / 100;
+const APP_VERSION = '1.3.0';
 const now = () => Date.now();
 const money = (n) => (S.config.currency || '$') + round2(n || 0).toLocaleString('es-CO', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const fmtDT = (ms) => (ms ? new Date(Number(ms)).toLocaleString('es-CO', { dateStyle: 'short', timeStyle: 'short' }) : '—');
@@ -396,6 +397,7 @@ async function boot() {
   $('#login-mode').textContent = Store.mode === 'server'
     ? 'Modo servidor · base de datos MySQL/MariaDB'
     : 'Modo web · los datos se guardan en este navegador (localStorage)';
+  $('#login-ver').textContent = 'v' + APP_VERSION;
   if (Store.user) return showApp();
   $('#login').classList.remove('hidden');
   $('#login-user').focus();
@@ -420,6 +422,7 @@ function showApp() {
   $('#user-name').textContent = u.name || u.username || '';
   $('#user-role').textContent = u.role || '';
   $('#sidebar-mode').textContent = Store.mode === 'server' ? 'servidor · MySQL/MariaDB' : 'web · localStorage';
+  $('#app-ver').textContent = 'v' + APP_VERSION;
   const allowed = PERMS[u.role] || ['venta'];
   $$('#nav a').forEach((a) => a.classList.toggle('disabled', !allowed.includes(a.dataset.view)));
   $('#btn-logout').onclick = async () => { await Store.logout(); location.reload(); };
