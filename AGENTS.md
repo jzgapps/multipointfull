@@ -20,3 +20,4 @@
 - Dinero: DECIMAL(12,2) en BD, `round2()` en JS. Fechas: epoch ms (BIGINT).
 - Sin frameworks JS ni bundlers; sin dependencias innecesarias en Rust.
 - `shortcut:` en comentarios para límites conocidos.
+- **Al subir la versión del proyecto, actualizar en TODAS las etiquetas de versión de la interfaz**: la constante `APP_VERSION` en `app.js` (se muestra en el login y en la barra superior junto al usuario), `version` en `desktop/tauri.conf.json`, `version` en `desktop/Cargo.toml`, `version` en `server/Cargo.toml` y `version` en `core/Cargo.toml`. Todas deben coincidir con el tag de release que se publique.
