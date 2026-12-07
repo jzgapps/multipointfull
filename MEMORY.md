@@ -81,8 +81,17 @@ Reescritura completa en **Rust** del POS "Abarrotes Punto de Venta" v2.12 (Delph
   - Guía PDF v1.1.2: nueva sección "Exportar la información a CSV (para Excel o respaldo)", nueva FAQ (14), erratas corregidas (`Quize→Quise`, `vacio→vacío`, `este→esté`, `Perdi→Perdí`, `Si,→Sí,`), versión actualizada; comillas tipográficas y emoji ⬇ quitados del generador (**Helvetica en fpdf2 solo admite latin-1/CP1252**). `check_guia.py` → TODO OK.
   - **Pruebas E2E servidor 8081 v1.1.2**: los 5 CSV descargan con cabeceras correctas y **recuentos idénticos a la API** (productos 10=10, clientes 2=2, movimientos 13=13, compras 1, facturas 11); favicon presente; 10 vistas render; **0 errores de consola**.
 
+
+- 2026-12-06: **v1.2.1 — elección de carpeta al exportar (escritorio) + aviso en web**:
+  - **desktop/src/main.rs**: `on_download` con `rfd` (FileDialog) abre el selector de carpeta al exportar (CSV/JSON/XML/plantillas); si el usuario cancela, no se descarga. Al terminar, `MessageDialog` (YesNoCancelCustom: "Abrir archivo"/"Abrir carpeta"/"Cancelar") muestra la ruta y abre el archivo o la carpeta con `cmd /c start "" <ruta>`.
+  - **app.js**: `downloadText` añade `toast('Descarga guardada')` tras cada descarga (versión web: solo se indica que se guardó; sin opciones de abrir archivo/carpeta, que son propias del escritorio).
+  - **Pruebas**: desktop build release 2m18s (exe 12 MB); servidor y escritorio arrancan y responden health `1.2.1`; exes instalados en `%LOCALAPPDATA%\Programs\MultiPoint\` a 1.2.1. El diálogo de carpeta y el modal de abrir se verifican manualmente al usarlos (son ventanas nativas de Windows).
+  - Release **v1.2.1** publicada (escritorio 12 MB, servidor 4.2 MB, setup-db, guía). Commit + push a `main`.
 ## Trampas conocidas nuevas
 - **Dos `multipoint.conf` distintos**: el que lee el `.exe` es el que está junto al binario (`server/target/release/multipoint.conf`); `server/multipoint.conf` estaba desfasado y tenía una contraseña ya revocada (error 1045 al instalar). Sincronizados con `Copy-Item target\release\multipoint.conf server\multipoint.conf`. Al instalar, copiar **el de `target\release`**.
+- Puerto 8080 estaba ocupado por un `python http.server` (127.0.0.1, PID 30244, del entorno): se usó **8081** para pruebas. Si `localhost` responde con HTML de error de Python, cambiar `MP_PORT`.
+- `browse.eval` corre por defecto en mundo aislado (no ve funciones de la página): usar `world:"main"` para ejecutar en el mundo de la página, o interactuar vía clics/selectores y leer estado vía DOM/localStorage.
+- El script `setup-db.ps1` escribe `multipoint.conf` junto al `.exe` (o en `server/`); el binario lo lee de su propio directorio (hay que copiarlo a `target/release/` en dev, o usar la variable `MP_DB`).
 
 ## Pendientes
 - [x] Servidor Rust + schema + API
@@ -90,8 +99,3 @@ Reescritura completa en **Rust** del POS "Abarrotes Punto de Venta" v2.12 (Delph
 - [x] BD MariaDB (setup-db) + pruebas end-to-end
 - [x] Repo jzgapps/multipointfull + GitHub Pages
 - [x] Release v1.0.0 con .exe compilado
-
-## Trampas conocidas nuevas
-- Puerto 8080 estaba ocupado por un `python http.server` (127.0.0.1, PID 30244, del entorno): se usó **8081** para pruebas. Si `localhost` responde con HTML de error de Python, cambiar `MP_PORT`.
-- `browse.eval` corre por defecto en mundo aislado (no ve funciones de la página): usar `world:"main"` para ejecutar en el mundo de la página, o interactuar vía clics/selectores y leer estado vía DOM/localStorage.
-- El script `setup-db.ps1` escribe `multipoint.conf` junto al `.exe` (o en `server/`); el binario lo lee de su propio directorio (hay que copiarlo a `target/release/` en dev, o usar la variable `MP_DB`).

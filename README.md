@@ -2,7 +2,7 @@
 
 Sistema de **Punto de Venta (PDV)** para abarrotes, tiendas y minimercados, reescrito desde cero en **Rust** con las mismas funciones que el original *Abarrotes Punto de Venta* (ver `ANALISIS.md`).
 
-**Versión actual: 1.2.0**
+**Versión actual: 1.2.1**
 
 | Cómo usarlo | Dónde | Almacenamiento |
 |---|---|---|
@@ -29,7 +29,7 @@ El frontend detecta solo si hay servidor (`/api/health`): si responde, usa la AP
 - **Dispositivos** (solo modo servidor): báscula por puerto serie e impresión ESC/POS.
 - **Configuración**: datos fiscales, encabezado/pie del ticket, exportar/importar respaldo JSON (y respaldo automático diario en el servidor).
 - **Configuración avanzada** (solo servidor, con contraseña): cambiar la base de datos del sistema (local o en la nube).
-- **Aplicación de escritorio** (Windows): ventana nativa con Tauri + WebView2 que lleva el sistema completo dentro (misma BD, impresión y báscula). Las exportaciones se guardan en *Descargas* y la impresión usa el diálogo del sistema.
+- **Aplicación de escritorio** (Windows): ventana nativa con Tauri + WebView2 que lleva el sistema completo dentro (misma BD, impresión y báscula). Al exportar (CSV/JSON/XML) se elige la carpeta de destino y se pregunta si se abre el archivo o la carpeta. En la versión web el navegador gestiona la descarga y solo se informa que se guardó.
 
 ## Instalación en Windows
 
@@ -82,6 +82,7 @@ Especiales: `POST /api/tickets {ticket,lines}` (cierra venta ⇒ descuenta stock
 - **v1.1.3** — configuración avanzada del sistema.
 - **v1.1.4** — alta rápida de productos desde la venta.
 - **v1.2.0** — aplicación de escritorio nativa para Windows (Tauri).
+- **v1.2.1** — al exportar desde el escritorio se elige la carpeta y se pregunta si abrir archivo/carpeta; en web solo se indica que se guardó.
 
 ## Licencia
 

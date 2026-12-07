@@ -1875,6 +1875,7 @@ function downloadText(name, text, mime) {
   a.download = name;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 3000);
+  toast('Descarga guardada');
 }
 
 /* ================================================================

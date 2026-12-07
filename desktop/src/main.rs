@@ -2,6 +2,9 @@
 // ventana nativa Tauri. La ventana carga http://127.0.0.1:<puerto>/ servido
 // por el propio proceso, así que todo el comportamiento del .exe de servidor
 // (login, BD, impresión serie, respaldos) es idéntico.
+use std::path::Path;
+
+use rfd::{FileDialog, MessageDialog, MessageDialogResult, MessageButtons, MessageLevel};
 use tauri::{
     webview::DownloadEvent,
     WebviewUrl, WebviewWindowBuilder,
@@ -20,30 +23,70 @@ fn main() {
                 .inner_size(1200.0, 800.0)
                 .min_inner_size(980.0, 640.0)
                 .center();
-            // Diagnóstico opcional: MP_DEVTOOLS_PORT abre el puerto CDP del webview
-            // (mismos args por defecto de wry + remote debugging).
+            // Diagnóstico opcional: MP_DEVTOOLS_PORT abre el puerto CDP del webview.
             if let Ok(p) = std::env::var("MP_DEVTOOLS_PORT") {
                 wb = wb.additional_browser_args(&format!(
                     "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --remote-debugging-port={p}"
                 ));
             }
             wb = wb
-                // Exportaciones (CSV/JSON/XML) y plantillas: el webview descarga
-                // <a download> a la carpeta Descargas del usuario.
-                .on_download(|_webview, event| match event {
-                    DownloadEvent::Requested { url, destination } => {
-                        println!("[descarga] {} → {}", url, destination.display());
-                        true
+                // Exportaciones (CSV/JSON/XML) y plantillas: en el escritorio se
+                // elige la carpeta de destino y, al terminar, se pregunta si se
+                // abre el archivo o la carpeta.
+                .on_download(move |_webview, event| match event {
+                    DownloadEvent::Requested { url, mut destination } => {
+                        let default_name = destination
+                            .file_name()
+                            .and_then(|n| n.to_str())
+                            .unwrap_or("descarga")
+                            .to_string();
+                        if let Some(carpeta) = FileDialog::new()
+                            .set_title("Guardar archivo")
+                            .pick_folder()
+                        {
+                            *destination = carpeta.join(&default_name);
+                            println!("[descarga] {} → {}", url, destination.display());
+                            true
+                        } else {
+                            // El usuario canceló: no se descarga nada.
+                            false
+                        }
                     }
                     DownloadEvent::Finished { url, path, success } => {
-                        println!(
-                            "[descarga] {} terminada (ok: {}) en {}",
-                            url,
-                            success,
-                            path.as_ref()
-                                .map(|p| p.display().to_string())
-                                .unwrap_or_else(|| "?".into())
-                        );
+                        if let (Some(p), true) = (path, success) {
+                            let p_str = p.display().to_string();
+                            println!(
+                                "[descarga] {} terminada (ok) en {}",
+                                url, p_str
+                            );
+                            let res = MessageDialog::new()
+                                .set_level(MessageLevel::Info)
+                                .set_title("Descarga completada")
+                                .set_description(format!("Se guardó en:\n{}", p_str))
+                                .set_buttons(MessageButtons::YesNoCancelCustom(
+                                    "Abrir archivo".into(),
+                                    "Abrir carpeta".into(),
+                                    "Cancelar".into(),
+                                ))
+                                .show();
+                            match res {
+                                MessageDialogResult::Yes => {
+                                    let _ = std::process::Command::new("cmd")
+                                        .args(["/c", "start", "", &p_str])
+                                        .spawn();
+                                }
+                                MessageDialogResult::No => {
+                                    let carpeta = Path::new(&p_str)
+                                        .parent()
+                                        .unwrap_or(Path::new(""))
+                                        .to_path_buf();
+                                    let _ = std::process::Command::new("cmd")
+                                        .args(["/c", "start", "", &carpeta.display().to_string()])
+                                        .spawn();
+                                }
+                                _ => {}
+                            }
+                        }
                         true
                     }
                     _ => true,
