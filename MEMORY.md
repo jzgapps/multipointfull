@@ -93,12 +93,9 @@ Reescritura completa en **Rust** del POS "Abarrotes Punto de Venta" v2.12 (Delph
 - `browse.eval` corre por defecto en mundo aislado (no ve funciones de la página): usar `world:"main"` para ejecutar en el mundo de la página, o interactuar vía clics/selectores y leer estado vía DOM/localStorage.
 - El script `setup-db.ps1` escribe `multipoint.conf` junto al `.exe` (o en `server/`); el binario lo lee de su propio directorio (hay que copiarlo a `target/release/` en dev, o usar la variable `MP_DB`).
 
-## Pendientes
-- [x] Servidor Rust + schema + API
-- [x] Frontend SPA completo
-- [x] BD MariaDB (setup-db) + pruebas end-to-end
-- [x] Repo jzgapps/multipointfull + GitHub Pages
-- [x] Release v1.0.0 con .exe compilado
+- 2026-12-07: **Importación de respaldo JSON cierra sesión**:
+  - En `app.js`, al importar el archivo JSON de respaldo (menú Configuración → Respaldo → Importar JSON, solo modo web/localStorage) tras `setLColl` de las colecciones y config se ejecuta `await Store.logout()` + `location.reload()` en lugar de solo `navigate('config')`, para que los datos importados se inserten completamente y la app arranque de cero con la nueva información.
+  - **Pruebas**: `node --check app.js` → SYNTAX OK. El cierre de sesión es el mismo flujo que el botón Salir (línea 428).
 
 - 2026-12-06: **v1.2.2 — texto del diálogo de exportación (escritorio)**:
   - **desktop/src/main.rs**: `MessageDialog` ahora muestra *"Se guardó el archivo en la carpeta [ubicacion]. ¿Que desea hacer?"* con botones **"Sí"** (Yes), **"No"** (No) y **"Cancelar"** (Cancel); el mensaje incluye las opciones "Sí - Abrir archivo" y "No - Abrir carpeta". "Sí" ejecuta `cmd /c start "" <ruta>`; "No" abre el directorio padre; "Cancelar" cierra sin hacer nada.
@@ -110,3 +107,10 @@ Reescritura completa en **Rust** del POS "Abarrotes Punto de Venta" v2.12 (Delph
   - **index.html**: placeholders `#login-ver` y `#app-ver` añadidos.
   - **Pruebas**: CDP verifica login muestra `v1.3.0` y barra superior muestra `v1.3.0` + "Administrador / admin" tras forzar `showApp()`. Ambos exes (servidor y escritorio) a 1.3.0, health `1.3.0`.
   - Release **v1.3.0** publicada (escritorio 12 MB, servidor 4.2 MB, setup-db, guía). Commit + push a `main`.
+
+## Pendientes
+- [x] Servidor Rust + schema + API
+- [x] Frontend SPA completo
+- [x] BD MariaDB (setup-db) + pruebas end-to-end
+- [x] Repo jzgapps/multipointfull + GitHub Pages
+- [x] Release v1.0.0 con .exe compilado

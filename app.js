@@ -2281,7 +2281,8 @@ async function renderConfig() {
         for (const r of RES) if (Array.isArray(data[r])) setLColl(r, data[r]);
         if (data.config) setLColl('config', [data.config]);
         toast('Respaldo importado');
-        navigate('config');
+        await Store.logout();
+        location.reload();
       } catch (e) { toast('Archivo inválido: ' + e.message, true); }
     };
     inp.click();
