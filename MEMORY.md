@@ -97,11 +97,11 @@ Reescritura completa en **Rust** del POS "Abarrotes Punto de Venta" v2.12 (Delph
   - En `app.js`, al importar el archivo JSON de respaldo (menú Configuración → Respaldo → Importar JSON, solo modo web/localStorage) tras `setLColl` de las colecciones y config se ejecuta `await Store.logout()` + `location.reload()` en lugar de solo `navigate('config')`, para que los datos importados se inserten completamente y la app arranque de cero con la nueva información.
   - **Pruebas**: `node --check app.js` → SYNTAX OK. El cierre de sesión es el mismo flujo que el botón Salir (línea 428).
 
-- 2026-12-07: **v1.3.1 — importación de respaldo cierra sesión + recompiles**:
-  - `app.js`: el botón Importar JSON ahora hace `await Store.logout()` + `location.reload()` tras importar (no solo `navigate('config')`).
-  - Recompilado servidor (`cargo build --release`) y escritorio (`tauri build`) → ambos a 1.3.1, health `1.3.1`.
-  - **`cargo build` solo no actualiza la versión del exe de escritorio**; se debe usar `tauri build` para empaquetar con `tauri.conf.json` versión e icono correctos.
-  - Release **v1.3.1** publicada (escritorio 12 MB, servidor 4.2 MB, setup-db, guía). Commit + push a `main`.
+- 2026-12-07: **v1.3.1 — etiquetas de versión corregidas en interfaz (app.js + AGENTS.md)**:
+  - `app.js`: `APP_VERSION` corregida de `'1.3.0'` a `'1.3.1'` para que se muestre correctamente en el login y en la barra superior junto al usuario (tanto en web como en el .exe de escritorio).
+  - `AGENTS.md`: nueva regla — al subir la versión del proyecto, actualizar en TODAS las etiquetas de versión de la interfaz: `APP_VERSION` en `app.js`, `version` en `desktop/tauri.conf.json`, `desktop/Cargo.toml`, `server/Cargo.toml` y `core/Cargo.toml`. Todas deben coincidir con el tag de release.
+  - Recompilado servidor (`cargo build --release`) y escritorio (`tauri build`) → ambos a 1.3.1 con la versión correcta en la interfaz, health `1.3.1`.
+  - Release **v1.3.1** recreada con los assets correctos (borrada y volvedora a crear). Commit `d27797f` → push a `main`.
 
 - 2026-12-06: **v1.2.2 — texto del diálogo de exportación (escritorio)**:
   - **desktop/src/main.rs**: `MessageDialog` ahora muestra *"Se guardó el archivo en la carpeta [ubicacion]. ¿Que desea hacer?"* con botones **"Sí"** (Yes), **"No"** (No) y **"Cancelar"** (Cancel); el mensaje incluye las opciones "Sí - Abrir archivo" y "No - Abrir carpeta". "Sí" ejecuta `cmd /c start "" <ruta>`; "No" abre el directorio padre; "Cancelar" cierra sin hacer nada.
