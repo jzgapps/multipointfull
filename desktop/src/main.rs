@@ -62,7 +62,10 @@ fn main() {
                             let res = MessageDialog::new()
                                 .set_level(MessageLevel::Info)
                                 .set_title("Descarga completada")
-                                .set_description(format!("Se guardó en:\n{}", p_str))
+                                .set_description(format!(
+                                    "Se guardó el archivo en la carpeta {}.\n¿Que desea hacer?",
+                                    p_str
+                                ))
                                 .set_buttons(MessageButtons::YesNoCancelCustom(
                                     "Abrir archivo".into(),
                                     "Abrir carpeta".into(),

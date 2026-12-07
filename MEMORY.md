@@ -99,3 +99,9 @@ Reescritura completa en **Rust** del POS "Abarrotes Punto de Venta" v2.12 (Delph
 - [x] BD MariaDB (setup-db) + pruebas end-to-end
 - [x] Repo jzgapps/multipointfull + GitHub Pages
 - [x] Release v1.0.0 con .exe compilado
+
+- 2026-12-06: **v1.2.2 — texto del diálogo de exportación (escritorio)**:
+  - **desktop/src/main.rs**: `MessageDialog` ahora muestra *"Se guardó el archivo en la carpeta [ubicacion]. ¿Que desea hacer?"* con botones **"Abrir archivo"** (Yes), **"Abrir carpeta"** (No) y **"Cancelar"** (Cancel). "Abrir archivo" ejecuta `cmd /c start "" <ruta>`; "Abrir carpeta" abre el directorio padre; "Cancelar" cierra sin hacer nada.
+  - Compilado con `tauri build` (no `cargo build`, para que `tauri.conf.json` versión y recursos de Windows se empaqueten correctamente): exe 12 MB, FileVersion 1.2.2, bundles MSI + NSIS generados.
+  - **`cargo build` solo no actualiza la versión del exe** (usa caché de tauri-build); se debe usar `tauri build` para empaquetar con icono/versión correctos.
+  - Release **v1.2.2** publicada (escritorio 12 MB, servidor 4.2 MB, setup-db, guía). Commit + push a `main`.
