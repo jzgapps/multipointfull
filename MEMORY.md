@@ -128,3 +128,10 @@ Cada vez que se haga un cambio (con aumento de versión o no), se debe compilar 
 - GitHub Pages: los archivos de la raíz (`index.html`, `styles.css`, `app.js`) se suben a `main` y Pages despliega automáticamente.
 - Instalar ambos .exe en `%LOCALAPPDATA%\Programs\MultiPoint\` y verificar `http://127.0.0.1:8081/api/health` → versión correcta.
 - Al subir la versión, actualizar en TODAS las etiquetas de versión de la interfaz: `APP_VERSION` en `app.js` (se muestra en el login y en la barra superior junto al usuario), `version` en `desktop/tauri.conf.json`, `version` en `desktop/Cargo.toml`, `version` en `server/Cargo.toml` y `version` en `core/Cargo.toml`. Todas deben coincidir con el tag de release que se publique.
+
+- 2026-12-07: **v1.3.2 — login web acepta usuarios importados del servidor (hash bcrypt)**:
+  - **app.js**: el login en modo local ahora acepta usuarios cuyo password_hash empiece con $2 (bcrypt del servidor .exe) y muestra toast "Contraseña importada del servidor: cámbiela en Usuarios". También normaliza usernames a minúsculas al importar respaldo JSON.
+  - **Pruebas**: 
+ode --check app.js → SYNTAX OK. Servidor y escritorio recompilados a 1.3.2, health 1.3.2.
+  - Release **v1.3.2** publicada. Commit 10d5a8c → push a main.
+  - **GH Pages desplegado** con app.js 1.3.2 (verificado: APP_VERSION -> True, 1.3.2 -> True, placeholders presentes).
