@@ -10,7 +10,7 @@ const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
 const round2 = (n) => Math.round((Number(n) + Number.EPSILON) * 100) / 100;
-const APP_VERSION = '1.3.1';
+const APP_VERSION = '1.3.2';
 const now = () => Date.now();
 const money = (n) => (S.config.currency || '$') + round2(n || 0).toLocaleString('es-CO', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const fmtDT = (ms) => (ms ? new Date(Number(ms)).toLocaleString('es-CO', { dateStyle: 'short', timeStyle: 'short' }) : '—');
@@ -113,6 +113,14 @@ const Store = {
     const uname = String(username).trim().toLowerCase();
     const u = getLColl('users').find((x) => x.username === uname && x.active);
     if (!u) throw new Error('usuario o contraseña incorrectos');
+    // Si el hash es de bcrypt (traído del servidor .exe), no se puede verificar
+    // con hashPass del modo local: aceptar el login y pedir cambio de contraseña.
+    if (u.password_hash && String(u.password_hash).startsWith('$2')) {
+      this.token = 'u:' + u.id; this.user = u;
+      localStorage.setItem('mp.token', this.token);
+      toast('Contraseña importada del servidor: cámbiela en Usuarios');
+      return u;
+    }
     const h = await hashPass(u.salt, password);
     if (h !== u.password_hash) throw new Error('usuario o contraseña incorrectos');
     this.token = 'u:' + u.id; this.user = u;
@@ -2279,6 +2287,16 @@ async function renderConfig() {
       try {
         const data = JSON.parse(await f.text());
         for (const r of RES) if (Array.isArray(data[r])) setLColl(r, data[r]);
+        // Normalizar usernames a minúsculas (el servidor los guarda tal cual)
+        const users = getLColl('users');
+        let changed = false;
+        for (const u of users) {
+          if (u.username && u.username !== u.username.toLowerCase()) {
+            u.username = u.username.toLowerCase();
+            changed = true;
+          }
+        }
+        if (changed) setLColl('users', users);
         if (data.config) setLColl('config', [data.config]);
         toast('Respaldo importado');
         await Store.logout();

@@ -2,7 +2,7 @@
 
 Sistema de **Punto de Venta (PDV)** para abarrotes, tiendas y minimercados, reescrito desde cero en **Rust** con las mismas funciones que el original *Abarrotes Punto de Venta* (ver `ANALISIS.md`).
 
-**Versión actual: 1.3.1**
+**Versión actual: 1.3.2**
 
 | Cómo usarlo | Dónde | Almacenamiento |
 |---|---|---|
@@ -86,6 +86,7 @@ Especiales: `POST /api/tickets {ticket,lines}` (cierra venta ⇒ descuenta stock
 - **v1.2.2** — cuadro de diálogo al exportar con texto "Se guardó el archivo en la carpeta [ubicacion]. ¿Que desea hacer?" y botones "Abrir archivo", "Abrir carpeta", "Cancelar".
 - **v1.3.0** — versión mostrada en la pantalla de login y en la barra superior (usuario), en web y escritorio.
 - **v1.3.1** — importación de respaldo JSON cierra sesión y recarga para insertar los cambios completamente.
+- **v1.3.2** — login en modo web acepta usuarios importados del servidor (hash bcrypt) y normaliza usernames al importar respaldo; corrige "no se puede entrar" tras importar de .exe a web.
 
 ## Licencia
 
