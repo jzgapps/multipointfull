@@ -13,7 +13,8 @@
 
 ## Comandos
 - Backend: `cargo build --release` y `cargo run` dentro de `server/` (puerto 8080 por defecto; variable `MP_PORT`, `MP_DB` como URL MySQL).
-- BD: `scripts/setup-db.ps1` crea la BD `multipointfull` y el usuario `multipoint` en MariaDB local.
+- BD: `scripts/setup-db.ps1` crea la BD `multipointfull` y el usuario `multipoint` en MariaDB local (`-RootPass`, `-ConfDir`).
+- **Verificador de requisitos**: `setup/req-check.ps1` (`-Check` silencioso, sin argumentos = menú). Va embebido en los .exe y se ejecuta antes de arrancar; se extrae a `%LOCALAPPDATA%\MultiPoint\setup`. `MP_SKIP_REQ=1` lo omite (desarrollo/pruebas).
 - El servidor crea las tablas solas al arrancar (`schema.sql` embebido, `CREATE TABLE IF NOT EXISTS`).
 
 ## Convenciones

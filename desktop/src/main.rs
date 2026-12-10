@@ -14,6 +14,10 @@ use tauri::{
 };
 
 fn main() {
+    // Verifica requisitos (MariaDB, BD, WebView2, VC++) antes de abrir la ventana.
+    if !multipoint_core::ensure_requirements(true) {
+        std::process::exit(1);
+    }
     // Arranca el servidor interno y espera a que el puerto esté enlazado
     // (sin abrir navegador: la ventana de Tauri es el "navegador").
     let port = tauri::async_runtime::block_on(multipoint_core::start_server(false));

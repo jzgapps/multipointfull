@@ -14,6 +14,83 @@ const INDEX_HTML: &str = include_str!("../../index.html");
 const STYLES_CSS: &str = include_str!("../../styles.css");
 const APP_JS: &str = include_str!("../../app.js");
 
+// Verificador de requisitos embebido. Se escribe en %LOCALAPPDATA%\MultiPoint\setup
+// (junto a setup-db.ps1) y se ejecuta antes de arrancar el servidor.
+const REQ_CHECK: &str = include_str!("../../setup/req-check.ps1");
+const SETUP_DB: &str = include_str!("../../scripts/setup-db.ps1");
+
+fn setup_dir() -> Option<std::path::PathBuf> {
+    let base = std::env::var("LOCALAPPDATA").ok()?;
+    Some(std::path::PathBuf::from(base).join("MultiPoint").join("setup"))
+}
+
+// BOM para que PowerShell 5.1 lea los acentos de setup-db.ps1 como UTF-8.
+fn write_setup_scripts(dir: &std::path::Path) -> std::io::Result<()> {
+    std::fs::create_dir_all(dir)?;
+    for (name, body) in [("req-check.ps1", REQ_CHECK), ("setup-db.ps1", SETUP_DB)] {
+        let path = dir.join(name);
+        let wanted = format!("\u{feff}{body}");
+        if std::fs::read_to_string(&path).map(|s| s == wanted).unwrap_or(false) {
+            continue;
+        }
+        std::fs::write(&path, wanted)?;
+    }
+    Ok(())
+}
+
+#[cfg(windows)]
+fn run_powershell(args: &[std::ffi::OsString], hidden: bool) -> bool {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NEW_CONSOLE: u32 = 0x0000_0010;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    let mut cmd = std::process::Command::new("powershell.exe");
+    cmd.args(args)
+        .creation_flags(if hidden { CREATE_NO_WINDOW } else { CREATE_NEW_CONSOLE });
+    cmd.status().map(|s| s.success()).unwrap_or(false)
+}
+
+/// Verifica los requisitos (MariaDB configurado, BD multipointfull, WebView2 y
+/// VC++). Si falta algo abre el menu de setup/req-check.ps1 y espera; devuelve
+/// false si el usuario sale sin completarlos (el programa no debe arrancar).
+pub fn ensure_requirements(need_webview2: bool) -> bool {
+    // Escape para desarrollo y pruebas automatizadas.
+    if std::env::var("MP_SKIP_REQ").is_ok() {
+        return true;
+    }
+    let Some(dir) = setup_dir() else { return true };
+    // Sin permisos para escribir los scripts no bloqueamos el arranque.
+    if write_setup_scripts(&dir).is_err() {
+        return true;
+    }
+    let script = dir.join("req-check.ps1");
+    let app_dir = std::env::current_exe()
+        .ok()
+        .and_then(|p| p.parent().map(|d| d.to_path_buf()))
+        .unwrap_or_else(|| dir.clone());
+
+    let mut base: Vec<std::ffi::OsString> = vec![
+        "-NoProfile".into(),
+        "-ExecutionPolicy".into(),
+        "Bypass".into(),
+        "-File".into(),
+        script.into_os_string(),
+        "-AppDir".into(),
+        app_dir.into_os_string(),
+    ];
+    if !need_webview2 {
+        base.push("-NoWebView2".into());
+    }
+
+    let mut check = base.clone();
+    check.push("-Check".into());
+    if run_powershell(&check, true) {
+        return true;
+    }
+    // Menu interactivo en su propia consola; al cerrarlo se vuelve a verificar.
+    run_powershell(&base, false);
+    run_powershell(&check, true)
+}
+
 // …con fallback a disco: si existen los archivos junto al ejecutable o en el
 // repo, se sirven tal cual (desarrollo sin recompilar).
 fn read_disk(name: &str) -> Option<String> {

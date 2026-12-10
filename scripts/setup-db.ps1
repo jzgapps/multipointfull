@@ -1,11 +1,13 @@
-# MultiPointFull — crea la BD `multipointfull` y el usuario `multipoint` en MariaDB/MySQL local.
+# MultiPointFull - crea la BD `multipointfull` y el usuario `multipoint` en MariaDB/MySQL local.
 # Uso: powershell -ExecutionPolicy Bypass -File scripts\setup-db.ps1 [-RootPass tu_password]
 param(
     [string]$Host_ = "127.0.0.1",
     [int]$Port = 3306,
     [string]$RootPass = "",
     [string]$DbName = "multipointfull",
-    [string]$DbUser = "multipoint"
+    [string]$DbUser = "multipoint",
+    # Carpeta donde dejar multipoint.conf (req-check.ps1 pasa la del .exe).
+    [string]$ConfDir = ""
 )
 
 $ErrorActionPreference = "Stop"
@@ -39,7 +41,7 @@ function Invoke-Mysql([string]$sql) {
         Write-Host $line
     }
 
-    # Comprobar el resultado real de la ejecuci�n
+    # Comprobar el resultado real de la ejecución
     if ($exitCode -ne 0) {
         throw "MariaDB fallo ejecutando SQL (codigo $exitCode): $sql"
     }
@@ -58,7 +60,7 @@ Write-Host "Creando base de datos $DbName y usuario $DbUser ..."
 Invoke-Mysql "CREATE DATABASE IF NOT EXISTS $DbName CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"
 Invoke-Mysql "CREATE USER IF NOT EXISTS '$DbUser'@'localhost' IDENTIFIED BY '$password';"
 Invoke-Mysql "CREATE USER IF NOT EXISTS '$DbUser'@'127.0.0.1' IDENTIFIED BY '$password';"
-# asegura la contraseña aunque el usuario ya existiera de una ejecucion anterior
+# asegura la contraseÃ±a aunque el usuario ya existiera de una ejecucion anterior
 Invoke-Mysql "ALTER USER '$DbUser'@'localhost' IDENTIFIED BY '$password';"
 Invoke-Mysql "ALTER USER '$DbUser'@'127.0.0.1' IDENTIFIED BY '$password';"
 Invoke-Mysql "GRANT ALL PRIVILEGES ON $DbName.* TO '$DbUser'@'localhost';"
@@ -69,13 +71,14 @@ $url = "mysql://${DbUser}:${password}@127.0.0.1:${Port}/${DbName}"
 
 # multipoint.conf junto al .exe (o en server/ durante desarrollo)
 $confTargets = @()
+if ($ConfDir) { $confTargets += (Join-Path $ConfDir "multipoint.conf") }
 if (Test-Path ".\multipoint-server.exe") { $confTargets += (Join-Path (Get-Location) "multipoint.conf") }
 $confTargets += (Join-Path $PSScriptRoot "..\server\multipoint.conf")
 foreach ($t in $confTargets) {
     $dir = Split-Path $t -Parent
     if (Test-Path $dir) {
         @"
-# MultiPointFull — configuracion del servidor (generado por setup-db.ps1)
+# MultiPointFull - configuracion del servidor (generado por setup-db.ps1)
 MP_DB=$url
 MP_PORT=8080
 "@ | Set-Content -Path $t -Encoding UTF8
