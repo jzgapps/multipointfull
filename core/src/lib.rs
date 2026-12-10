@@ -178,8 +178,10 @@ pub async fn start_server(open_browser: bool) -> u16 {
     if open_browser {
         #[cfg(windows)]
         if std::env::var("MP_NO_BROWSER").is_err() {
+            use std::os::windows::process::CommandExt;
             let _ = std::process::Command::new("cmd")
                 .args(["/c", "start", "", &format!("http://localhost:{port}")])
+                .creation_flags(0x0800_0000) // CREATE_NO_WINDOW: sin consola al abrir el navegador
                 .spawn();
         }
         #[cfg(not(windows))]

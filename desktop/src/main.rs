@@ -2,6 +2,9 @@
 // ventana nativa Tauri. La ventana carga http://127.0.0.1:<puerto>/ servido
 // por el propio proceso, así que todo el comportamiento del .exe de servidor
 // (login, BD, impresión serie, respaldos) es idéntico.
+// Sin ventana de consola al abrir el .exe (los logs siguen en `cargo run`).
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
 use std::path::Path;
 
 use rfd::{FileDialog, MessageDialog, MessageDialogResult, MessageButtons, MessageLevel};

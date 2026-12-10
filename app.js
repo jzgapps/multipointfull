@@ -10,7 +10,7 @@ const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
 const round2 = (n) => Math.round((Number(n) + Number.EPSILON) * 100) / 100;
-const APP_VERSION = '1.3.3';
+const APP_VERSION = '1.3.4';
 const now = () => Date.now();
 const money = (n) => (S.config.currency || '$') + round2(n || 0).toLocaleString('es-CO', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const fmtDT = (ms) => (ms ? new Date(Number(ms)).toLocaleString('es-CO', { dateStyle: 'short', timeStyle: 'short' }) : '—');
@@ -382,6 +382,29 @@ function modal(html) {
 }
 function closeModal() { $('#modal-root').innerHTML = ''; }
 
+function aboutModal() {
+  const m = modal(`
+    <div class="about">
+      <svg viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="MultiPoint">
+        <rect x="2" y="2" width="60" height="60" rx="14" fill="#16a34a"/>
+        <path d="M15 47V17h6.5L32 34l10.5-17H49v30h-6.5V28.5L34 42h-4L21.5 28.5V47z" fill="#fff"/>
+      </svg>
+      <h3>MultiPoint</h3>
+      <div class="muted">Punto de Venta · v${APP_VERSION}</div>
+      <p>Software de punto de venta para Colombia: ventas, inventario, clientes, compras, caja,
+        reportes y facturación electrónica simulada (no fiscal).</p>
+      <div class="about-meta">
+        <div><span class="muted">Desarrollador</span><b>Jeyson Zuñiga (JZG Apps)</b></div>
+        <div><span class="muted">Perfil</span><b>Desarrollador de software</b></div>
+        <div><span class="muted">Correo</span><a href="mailto:jdzunigag@sena.edu.co">jdzunigag@sena.edu.co</a></div>
+        <div><span class="muted">GitHub</span><a href="https://github.com/jzgapps" target="_blank" rel="noopener">github.com/jzgapps</a></div>
+      </div>
+      <div class="muted small">© 2026 Jeyson Zuñiga. Uso educativo/personal.</div>
+    </div>
+    <div class="modal-actions"><button class="btn btn-primary" id="about-close">Cerrar</button></div>`);
+  $('#about-close', m).onclick = closeModal;
+}
+
 /* ---------------- cálculo de totales ---------------- */
 function computeTotals(lines) {
   const pct = Number(S.config.tax_pct || 19);
@@ -406,6 +429,7 @@ async function boot() {
     ? 'Modo servidor · base de datos MySQL/MariaDB'
     : 'Modo web · los datos se guardan en este navegador (localStorage)';
   $('#login-ver').textContent = 'v' + APP_VERSION;
+  $('#login-about').onclick = aboutModal;
   if (Store.user) return showApp();
   $('#login').classList.remove('hidden');
   $('#login-user').focus();
@@ -434,6 +458,7 @@ function showApp() {
   const allowed = PERMS[u.role] || ['venta'];
   $$('#nav a').forEach((a) => a.classList.toggle('disabled', !allowed.includes(a.dataset.view)));
   $('#btn-logout').onclick = async () => { await Store.logout(); location.reload(); };
+  $('#btn-about').onclick = aboutModal;
   Store.getConfig().then((c) => { S.config = c || {}; });
   navigate(allowed.includes('venta') ? 'venta' : allowed[0]);
 }
