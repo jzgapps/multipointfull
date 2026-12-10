@@ -135,3 +135,13 @@ Cada vez que se haga un cambio (con aumento de versión o no), se debe compilar 
 ode --check app.js → SYNTAX OK. Servidor y escritorio recompilados a 1.3.2, health 1.3.2.
   - Release **v1.3.2** publicada. Commit 10d5a8c → push a main.
   - **GH Pages desplegado** con app.js 1.3.2 (verificado: APP_VERSION -> True, 1.3.2 -> True, placeholders presentes).
+
+## Checkpoint estable — v1.3.2 (2026-12-10)
+Estado declarado **última versión estable** por el usuario. Para revertir:
+- `git reset --hard stable-1.3.2` (o `git checkout stable-1.3.2`); también `git reset --hard 10d5a8c` para el código sin la entrada de memoria.
+- Tag de checkpoint: **stable-1.3.2** → `aa53fb5e23bcd1e7f61e621481993979819330e7` (HEAD: código + MEMORY), también en origin.
+- Tag de release: **v1.3.2** → `10d5a8c6515b73fe9c5d7fd0221baca0c5ba6153` (código de la release).
+- Commits: `10d5a8c` (login web acepta usuarios importados del servidor / bcrypt + normaliza usernames), `aa53fb5` (entrada MEMORY v1.3.2), `7292df9` (regla de compilar todo y desplegar Pages en cada cambio).
+- Versiones: `APP_VERSION` en app.js, `version` en desktop/tauri.conf.json, desktop/Cargo.toml, server/Cargo.toml y core/Cargo.toml = **1.3.2**. Exes instalados en `%LOCALAPPDATA%\Programs\MultiPoint\` con FileVersion 1.3.2 y health `{"mode":"server","ok":true,"version":"1.3.2"}`.
+- Release: https://github.com/jzgapps/multipointfull/releases/tag/v1.3.2 (escritorio 12063.5 KB, servidor 4195.5 KB, setup-db.ps1, Guia PDF 17.3 KB).
+- Web: https://jzgapps.github.io/multipointfull/ con app.js 1.3.2 verificado (APP_VERSION y placeholders login-ver/app-ver).
