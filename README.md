@@ -2,7 +2,7 @@
 
 Sistema de **Punto de Venta (PDV)** para abarrotes, tiendas y minimercados, reescrito desde cero en **Rust** con las mismas funciones que el original *Abarrotes Punto de Venta* (ver `ANALISIS.md`).
 
-**Versión actual: 1.3.2**
+**Versión actual: 1.3.3**
 
 | Cómo usarlo | Dónde | Almacenamiento |
 |---|---|---|
@@ -87,6 +87,7 @@ Especiales: `POST /api/tickets {ticket,lines}` (cierra venta ⇒ descuenta stock
 - **v1.3.0** — versión mostrada en la pantalla de login y en la barra superior (usuario), en web y escritorio.
 - **v1.3.1** — importación de respaldo JSON cierra sesión y recarga para insertar los cambios completamente.
 - **v1.3.2** — login en modo web acepta usuarios importados del servidor (hash bcrypt) y normaliza usernames al importar respaldo; corrige "no se puede entrar" tras importar de .exe a web.
+- **v1.3.3** — en Venta se puede cargar el cliente escribiendo su NIT/cédula en el campo junto al select (Enter, ignora puntos y guiones, con lista de coincidencias) y con **F3** para enfocar el campo; las opciones del select muestran el NIT.
 
 ## Licencia
 

@@ -145,3 +145,10 @@ Estado declarado **última versión estable** por el usuario. Para revertir:
 - Versiones: `APP_VERSION` en app.js, `version` en desktop/tauri.conf.json, desktop/Cargo.toml, server/Cargo.toml y core/Cargo.toml = **1.3.2**. Exes instalados en `%LOCALAPPDATA%\Programs\MultiPoint\` con FileVersion 1.3.2 y health `{"mode":"server","ok":true,"version":"1.3.2"}`.
 - Release: https://github.com/jzgapps/multipointfull/releases/tag/v1.3.2 (escritorio 12063.5 KB, servidor 4195.5 KB, setup-db.ps1, Guia PDF 17.3 KB).
 - Web: https://jzgapps.github.io/multipointfull/ con app.js 1.3.2 verificado (APP_VERSION y placeholders login-ver/app-ver).
+
+- 2026-12-10: **v1.3.3 (en pruebas) - busqueda de cliente por NIT en Venta + F3**:
+  - **app.js**: nuevo input `#pos-customer-id` junto al select `#pos-customer` en Venta. Enter busca por NIT normalizado (ignora puntos/guiones: `900.123.456-7` = `9001234567`); si hay coincidencia exacta la selecciona, si hay varias muestra lista de hasta 8 en `#customer-results` (reutiliza estilo `.search-results`) y si no hay ninguna avisa `Cliente no encontrado`. Tambien busca por nombre. Esc limpia; cambiar el select a mano limpia el input. Las opciones del select muestran `Nombre - NIT`.
+  - **Atajo**: **F3** enfoca `#pos-customer-id` (antes solo existian F1/F2/F12).
+  - **Version**: 1.3.3 en `APP_VERSION` y en `desktop/tauri.conf.json`, `desktop/Cargo.toml`, `server/Cargo.toml`, `core/Cargo.toml`.
+  - **E2E real** (Edge headless por CDP + API admin/admin): 19/19 PASS - login v1.3.3, input presente, NIT con formato selecciona y asigna `customer_id`, lista de coincidencias, clic carga cliente, NIT inexistente avisa, Esc limpia, F3 enfoca, select manual limpia input.
+  - **PENDIENTE (esperando aval del usuario)**: compilar `tauri build` (escritorio), actualizar README/guia PDF, commit + push, release v1.3.3 y verificar GH Pages. Servidor local de prueba en `http://127.0.0.1:8081` (health 1.3.3).

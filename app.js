@@ -10,7 +10,7 @@ const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
 const round2 = (n) => Math.round((Number(n) + Number.EPSILON) * 100) / 100;
-const APP_VERSION = '1.3.2';
+const APP_VERSION = '1.3.3';
 const now = () => Date.now();
 const money = (n) => (S.config.currency || '$') + round2(n || 0).toLocaleString('es-CO', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const fmtDT = (ms) => (ms ? new Date(Number(ms)).toLocaleString('es-CO', { dateStyle: 'short', timeStyle: 'short' }) : '—');
@@ -517,11 +517,13 @@ async function renderVenta() {
           <div class="row">
             <label class="fl" style="margin:0">Cliente:</label>
             <select id="pos-customer" style="min-width:220px"></select>
+            <input id="pos-customer-id" placeholder="NIT / Cédula (F3)" style="width:170px" autocomplete="off">
           </div>
           <div class="row">
             <input id="pos-comment" placeholder="Nota del ticket (opcional)" style="width:260px" value="${esc(S.cart.ticket.comment || '')}">
           </div>
         </div>
+        <div id="customer-results" class="search-results hidden"></div>
       </div>
     </div>
     <div>
@@ -540,9 +542,50 @@ async function renderVenta() {
 
   const sel = $('#pos-customer');
   sel.innerHTML = '<option value="">Consumidor final</option>' +
-    S.customers.map((c) => `<option value="${c.id}">${esc(c.name)}</option>`).join('');
+    S.customers.map((c) => `<option value="${c.id}">${esc(c.name)}${c.nit ? ' — ' + esc(c.nit) : ''}</option>`).join('');
   sel.value = S.cart.ticket.customer_id || '';
-  sel.onchange = () => { S.cart.ticket.customer_id = sel.value ? Number(sel.value) : null; };
+  const cid = $('#pos-customer-id');
+  const cidBox = $('#customer-results');
+  const normId = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  const pickCustomer = (c) => {
+    if (!c) return;
+    sel.value = String(c.id);
+    S.cart.ticket.customer_id = Number(c.id);
+    cid.value = '';
+    cidBox.classList.add('hidden');
+    toast('Cliente: ' + c.name);
+  };
+  cid.oninput = () => {
+    const q = cid.value.trim();
+    const n = normId(q);
+    if (!n) { cidBox.innerHTML = ''; cidBox.classList.add('hidden'); return; }
+    const hits = S.customers.filter((c) => normId(c.nit || c.rfc).includes(n) ||
+      String(c.name).toLowerCase().includes(q.toLowerCase())).slice(0, 8);
+    if (!hits.length) { cidBox.innerHTML = '<div class="muted">Sin resultados</div>'; cidBox.classList.remove('hidden'); return; }
+    cidBox.innerHTML = hits.map((c) => `<div data-id="${c.id}"><span><b>${esc(c.name)}</b></span>
+      <span class="muted">${esc(c.nit || c.rfc || '—')}</span></div>`).join('');
+    cidBox.classList.remove('hidden');
+  };
+  cidBox.onclick = (e) => {
+    const d = e.target.closest('[data-id]');
+    if (d) pickCustomer(S.customers.find((x) => Number(x.id) === Number(d.dataset.id)));
+  };
+  cid.onkeydown = (e) => {
+    if (e.key === 'Enter') {
+      const n = normId(cid.value);
+      const exact = S.customers.find((c) => n && normId(c.nit || c.rfc) === n);
+      const first = $('#customer-results div[data-id]');
+      if (exact) pickCustomer(exact);
+      else if (first) first.click();
+      else toast('Cliente no encontrado', true);
+      e.preventDefault();
+    }
+    if (e.key === 'Escape') { cid.value = ''; cidBox.innerHTML = ''; cidBox.classList.add('hidden'); }
+  };
+  sel.onchange = () => {
+    S.cart.ticket.customer_id = sel.value ? Number(sel.value) : null;
+    cid.value = ''; cidBox.innerHTML = ''; cidBox.classList.add('hidden');
+  };
   $('#pos-comment').oninput = (e) => { S.cart.ticket.comment = e.target.value; };
 
   $('#btn-scale').onclick = async () => {
@@ -2396,6 +2439,7 @@ document.addEventListener('keydown', (e) => {
   if (S.view !== 'venta') return;
   if (e.key === 'F1') { e.preventDefault(); navigate('venta'); }
   if (e.key === 'F2') { e.preventDefault(); const i = $('#pos-search'); if (i) i.focus(); }
+  if (e.key === 'F3') { e.preventDefault(); const i = $('#pos-customer-id'); if (i) i.focus(); }
   if (e.key === 'F12') { e.preventDefault(); cobrar(); }
 });
 
