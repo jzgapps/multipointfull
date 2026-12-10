@@ -160,3 +160,8 @@ Estado declarado **última versión estable** por el usuario. Para revertir:
   - **Fix de build**: `core/build.rs` con `rerun-if-changed` de index.html, styles.css y app.js (cargo no rastreaba `include_str!` y podia dejar estaticos viejos embebidos).
   - **E2E** (Edge headless + CDP): 22/22 PASS (login v1.3.4, modal desde login y barra, textos/enlaces/SVG, boton cerrar, orden respecto a Salir, F3 intacto).
   - Exes instalados en `%LOCALAPPDATA%\Programs\MultiPoint` con health 1.3.4. Release **v1.3.4** publicada; commit `076a2a0`; tag `stable-1.3.4`; Pages verificado.
+
+- 2026-12-10: **v1.3.4 marcada como ULTIMA ESTABLE antes de v2.0.0**:
+  - Punto de rollback recomendado: tag **v1.3.4-estable** (commit 829bd1c, misma release v1.3.4).
+  - Estado: modal Acerca de, .exe sin consola, CompanyName/copyright, busqueda de cliente por NIT + F3, login web con bcrypt, un solo .exe por modo. Sin cambios pendientes de codigo.
+  - A partir de aqui comienza la actualizacion mayor **v2.0.0**: verificador de requisitos (req-check.ps1) al arrancar, MariaDB por winget, root/multipoint, setup-db integrado, VC++ y WebView2.
