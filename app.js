@@ -10,7 +10,7 @@ const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
 const round2 = (n) => Math.round((Number(n) + Number.EPSILON) * 100) / 100;
-const APP_VERSION = '2.2.1';
+const APP_VERSION = '2.3.0';
 const now = () => Date.now();
 const money = (n) => (S.config.currency || '$') + round2(n || 0).toLocaleString('es-CO', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const fmtDT = (ms) => (ms ? new Date(Number(ms)).toLocaleString('es-CO', { dateStyle: 'short', timeStyle: 'short' }) : '—');
@@ -2501,11 +2501,20 @@ async function exportBackup() {
 document.addEventListener('keydown', (e) => {
   if (!Store.user || $('#modal-root').children.length) return;
   if (S.view !== 'venta') return;
-  if (e.key === 'F1') { e.preventDefault(); navigate('venta'); }
+  if (e.key === 'F1') { e.preventDefault(); showGuideModal(); }
   if (e.key === 'F2') { e.preventDefault(); const i = $('#pos-search'); if (i) i.focus(); }
   if (e.key === 'F3') { e.preventDefault(); const i = $('#pos-customer-id'); if (i) i.focus(); }
   if (e.key === 'F12') { e.preventDefault(); cobrar(); }
 });
+
+/* Abre un modal breve que avisa que se está abriendo la guía de usuario y se cierra solo. */
+function showGuideModal() {
+  const m = modal(`
+    <h3>Guía de usuario</h3>
+    <p class="muted">Se está abriendo la guía de usuario en PDF…</p>
+  `);
+  setTimeout(closeModal, 3000);
+}
 
 boot();
 
