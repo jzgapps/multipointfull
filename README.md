@@ -2,7 +2,7 @@
 
 Sistema de **Punto de Venta (PDV)** para abarrotes, tiendas y minimercados, reescrito desde cero en **Rust** con las mismas funciones que el original *Abarrotes Punto de Venta* (ver `ANALISIS.md`).
 
-**Versión actual: 2.0.2**
+**Versión actual: 2.1.0**
 
 | Cómo usarlo | Dónde | Almacenamiento |
 |---|---|---|
@@ -100,6 +100,7 @@ Especiales: `POST /api/tickets {ticket,lines}` (cierra venta ⇒ descuenta stock
 - **v2.0.0** - verificador de requisitos antes de arrancar (servidor y escritorio): instala MariaDB Server por WinGet, configura root/multipoint en el puerto 3306, crea la BD con `setup-db.ps1` (bloqueado hasta configurar MariaDB), instala WebView2 y Visual C++ 2015-2022 x64. Sin Node.js ni tcpReceiverServer.
 - **v2.0.1** - verificador mejorado: banner nuevo, inicializa el servicio MariaDB si hace falta (`mariadb-install-db.exe`), comprueba de verdad que la BD existe y exige la variable Machine `WEBVIEW2_BROWSER_EXECUTABLE_FOLDER` además del runtime.
 - **v2.0.2** - datos semilla unificados en `seed.json` (10 productos con precios en COP y las mismas 6 categorías) para servidor y web; la interfaz dice **Categoría** en vez de "Departamento"; scripts `setup-db.ps1` y `req-check.ps1` actualizados; enlace "Acerca de" centrado en el login.
+- **v2.1.0** - alta rápida de clientes desde la venta: con un NIT/cédula que no existe, **Enter** en el campo de cliente abre el modal "Nuevo cliente" con el documento precargado; al guardar, el cliente queda seleccionado en el ticket y el foco vuelve al código de producto.
 
 ## Licencia
 

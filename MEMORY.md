@@ -216,3 +216,35 @@ Estado declarado **última versión estable** por el usuario. Para revertir:
   - La instalacion local (`%LOCALAPPDATA%\Programs\MultiPoint`) sigue en 2.0.0: no se instalo nada.
   - Pendiente: publicar v2.0.2 (push, release, tag remoto) cuando el usuario lo confirme tras
     probar el instalador.
+
+- 2026-12-10: **v2.0.2 publicada como estable** (tag `v2.0.2` + `stable-2.0.2` + `v2.0.2-estable`,
+  commit `7e0d37e`) con release "MultiPointFull v2.0.2" y 7 assets (exes servidor/escritorio,
+  NSIS, MSI, `setup-db.ps1`, `req-check.ps1` y guia PDF). GitHub la marca como *latest* y
+  GitHub Pages ya sirve `APP_VERSION = '2.0.2'`.
+- 2026-12-10: **v2.1.0 - alta rapida de cliente desde la venta**:
+  - **Venta (`app.js`, `renderVenta`)**: con el campo "NIT / Cedula (F3)" y un documento que no
+    existe, **Enter** abre el modal "Nuevo cliente" (`customerModal`) con el NIT precargado
+    (`prefill`). Un NIT/cedula puramente numerico solo vale por coincidencia exacta (no se
+    selecciona un cliente parecido por error); para texto se mantiene elegir el primer resultado.
+    Si el campo esta vacio, Enter no hace nada.
+  - Al guardar: `Store.save('customers')` (localStorage o `POST api/customers`), se recarga
+    `S.customers`, se repinta el `<select>` (`pintarClientes()`), el cliente queda seleccionado en
+    el ticket (`pickCustomer`) y el foco vuelve al codigo de producto (`#pos-search`) con
+    `setTimeout(..., 0)` para que ocurra despues de `closeModal`.
+  - `customerModal(c, onSave, prefill)`: tercer parametro opcional para precargar campos; el modal
+    sigue titulando "Nuevo cliente".
+  - Version **2.1.0** en `APP_VERSION`, `core/server/desktop Cargo.toml`, `desktop/tauri.conf.json`,
+    README (version, changelog) y guia PDF (12 menciones). Banner de `req-check.ps1` a 2.1.0.
+  - **Compilado e instalado** en `%LOCALAPPDATA%\Programs\MultiPoint` (`MultiPoint.exe` 4.358.656 B
+    y `MultiPointDesktop.exe` 12.423.680 B, ambos v2.1.0), guia actualizada y `multipoint.conf`
+    intacto. Instaladores `MultiPoint_2.1.0_x64-setup.exe` (2,63 MB) y `.msi` (3,98 MB).
+  - **Verificado**: `node --check`, PE subsystem=2 (GUI), FileVersion 2.1.0, scripts embebidos ==
+    repo, E2E nuevo en modo web **17/17 PASS** y en modo servidor contra el .exe instalado
+    **17/17 PASS** (modal con NIT precargado, cierre, cliente en la lista y seleccionado, foco en
+    `#pos-search`, NIT existente no abre modal, Enter vacio no abre nada); cliente de prueba
+    confirmado en `multipointfull.customers` y luego eliminado. Escritorio instalado abierto con
+    `MP_SKIP_REQ=1`: ventana "MultiPoint - Punto de Venta" y `health {"version":"2.1.0"}`.
+  - **Nota de este equipo**: `req-check.ps1 -Check` devuelve 1 porque falta la variable Machine
+    `WEBVIEW2_BROWSER_EXECUTABLE_FOLDER` (opcion 5 del menu, requiere permisos de administrador);
+    el resto de requisitos en verde. Por eso las pruebas se hicieron con `MP_SKIP_REQ=1`.
+  - Pendiente: confirmacion del usuario para subir v2.1.0 (push, release, tag remoto y Pages).

@@ -10,7 +10,7 @@ const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
 const round2 = (n) => Math.round((Number(n) + Number.EPSILON) * 100) / 100;
-const APP_VERSION = '2.0.2';
+const APP_VERSION = '2.1.0';
 const now = () => Date.now();
 const money = (n) => (S.config.currency || '$') + round2(n || 0).toLocaleString('es-CO', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const fmtDT = (ms) => (ms ? new Date(Number(ms)).toLocaleString('es-CO', { dateStyle: 'short', timeStyle: 'short' }) : '—');
@@ -561,8 +561,11 @@ async function renderVenta() {
   </div>`;
 
   const sel = $('#pos-customer');
-  sel.innerHTML = '<option value="">Consumidor final</option>' +
-    S.customers.map((c) => `<option value="${c.id}">${esc(c.name)}${c.nit ? ' — ' + esc(c.nit) : ''}</option>`).join('');
+  const pintarClientes = () => {
+    sel.innerHTML = '<option value="">Consumidor final</option>' +
+      S.customers.map((c) => `<option value="${c.id}">${esc(c.name)}${c.nit ? ' — ' + esc(c.nit) : ''}</option>`).join('');
+  };
+  pintarClientes();
   sel.value = S.cart.ticket.customer_id || '';
   const cid = $('#pos-customer-id');
   const cidBox = $('#customer-results');
@@ -590,15 +593,31 @@ async function renderVenta() {
     const d = e.target.closest('[data-id]');
     if (d) pickCustomer(S.customers.find((x) => Number(x.id) === Number(d.dataset.id)));
   };
+  // Enter con un NIT/cédula que no existe: alta rápida del cliente desde la venta.
+  const nuevoCliente = (nit) => {
+    customerModal(null, async (nc) => {
+      try {
+        const creado = await Store.save('customers', { ...nc, created_at: now() });
+        S.customers = await Store.list('customers');
+        pintarClientes();
+        pickCustomer(creado);
+        // el modal se cierra después de este callback: el foco va al código de producto
+        setTimeout(() => { const p = $('#pos-search'); if (p) p.focus(); }, 0);
+      } catch (e) { toast('No se pudo crear el cliente: ' + e.message, true); }
+    }, { nit });
+  };
   cid.onkeydown = (e) => {
     if (e.key === 'Enter') {
-      const n = normId(cid.value);
-      const exact = S.customers.find((c) => n && normId(c.nit || c.rfc) === n);
-      const first = $('#customer-results div[data-id]');
-      if (exact) pickCustomer(exact);
-      else if (first) first.click();
-      else toast('Cliente no encontrado', true);
       e.preventDefault();
+      const q = cid.value.trim();
+      const n = normId(q);
+      if (!n) return;
+      const exact = S.customers.find((c) => normId(c.nit || c.rfc) === n);
+      const first = $('#customer-results div[data-id]');
+      // un NIT numérico solo vale por coincidencia exacta; si no existe se crea
+      if (exact) pickCustomer(exact);
+      else if (first && !/^[0-9]+$/.test(n)) first.click();
+      else nuevoCliente(q);
     }
     if (e.key === 'Escape') { cid.value = ''; cidBox.innerHTML = ''; cidBox.classList.add('hidden'); }
   };
@@ -1372,9 +1391,10 @@ async function renderClientes() {
   draw();
 }
 
-function customerModal(c, onSave) {
+function customerModal(c, onSave, prefill) {
   const isNew = !c;
   c = c || { name: '', nit: '', phone: '', email: '', address: '', credit_limit: 0 };
+  if (prefill) c = { ...c, ...prefill };
   const m = modal(`
     <h3>${isNew ? 'Nuevo cliente' : 'Editar cliente'}</h3>
     <div class="grid2">
