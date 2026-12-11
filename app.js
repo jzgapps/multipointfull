@@ -10,7 +10,7 @@ const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
 const round2 = (n) => Math.round((Number(n) + Number.EPSILON) * 100) / 100;
-const APP_VERSION = '2.1.0';
+const APP_VERSION = '2.2.0';
 const now = () => Date.now();
 const money = (n) => (S.config.currency || '$') + round2(n || 0).toLocaleString('es-CO', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const fmtDT = (ms) => (ms ? new Date(Number(ms)).toLocaleString('es-CO', { dateStyle: 'short', timeStyle: 'short' }) : '—');
@@ -889,6 +889,7 @@ async function cobrar() {
     </div>`);
   let method = 'efectivo';
   const inp = $('#pay-in', m), chg = $('#pay-change', m);
+  inp.focus();
   const paidOf = () => (method === 'efectivo' || method === 'credito') ? Number(inp.value || 0) : t.total;
   const calc = () => {
     const paid = paidOf();
@@ -910,7 +911,9 @@ async function cobrar() {
   };
   inp.oninput = calc;
   $('#pay-cancel', m).onclick = closeModal;
+  let paying = false;
   const doPay = async () => {
+    if (paying) return;
     const paid = paidOf();
     if (method === 'efectivo' && paid < t.total) { toast('El pago es menor al total', true); return; }
     if (method === 'credito') {
@@ -925,14 +928,23 @@ async function cobrar() {
       payment_method: method,
     };
     try {
+      paying = true;
       const r = await Store.saveTicket(tk, S.cart.lines);
       S.lastClosed = { ticket: r.ticket, lines: r.lines };
       closeModal();
       afterPayModal(r);
-    } catch (e) { toast(e.message, true); }
+    } catch (e) { paying = false; toast(e.message, true); }
   };
   $('#pay-ok', m).onclick = doPay;
-  m.addEventListener('keydown', (e) => { if (e.key === 'Enter') doPay(); });
+  // Enter confirma el cobro con el método por defecto (Efectivo). Se escucha en
+  // document porque el foco puede quedar en el botón "Cobrar (F12)" de la vista.
+  const onKey = (e) => {
+    if (!document.body.contains(m)) { document.removeEventListener('keydown', onKey); return; }
+    if (e.key !== 'Enter' || e.target.closest('#pay-cancel, #pay-ok')) return;
+    e.preventDefault();
+    doPay();
+  };
+  document.addEventListener('keydown', onKey);
 }
 
 function afterPayModal(r) {
@@ -945,8 +957,20 @@ function afterPayModal(r) {
       <button class="btn btn-primary" id="ap-new">Nueva venta</button>
     </div>`);
   $('#ap-print', m).onclick = () => printTicket(r.ticket, r.lines);
-  $('#ap-facturar', m).onclick = () => { closeModal(); S.lastInvoiceTicket = r.ticket; navigate('factura'); };
+  // Facturar: se limpia el ticket (igual que "Nueva venta") antes de pasar a
+  // Facturación, para que al volver a Venta no quede la venta anterior.
+  $('#ap-facturar', m).onclick = () => {
+    closeModal();
+    S.cart = { ticket: blankTicket(), lines: [] };
+    S.lastInvoiceTicket = r.ticket;
+    navigate('factura');
+  };
   $('#ap-new', m).onclick = () => { closeModal(); S.cart = { ticket: blankTicket(), lines: [] }; renderVenta(); };
+  // "Nueva venta" es la opción activa: Enter la ejecuta aunque el foco se pierda.
+  $('#ap-new', m).focus();
+  m.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !e.target.closest('button')) { e.preventDefault(); $('#ap-new', m).click(); }
+  });
 }
 
 async function openRegisterModal() {
