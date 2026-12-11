@@ -1,15 +1,15 @@
-# req-check.ps1
+﻿# req-check.ps1
 # Verificacion de requisitos de MultiPoint (servidor y escritorio).
 # -Check: modo silencioso (exit 0 = OK, exit 1 = faltan requisitos).
 # Sin argumentos: menu interactivo para revisar e instalar dependencias.
 # Requisitos: MariaDB Server (root/multipoint, puerto 3306), base de datos
 # multipointfull creada con setup-db.ps1, Microsoft Edge WebView2 Runtime y
-# Visual C++ 2015-2022 x64.
+# Visual C++ 2015-2022 x64 y variable WebView2 Machine obligatoria.
 
 [CmdletBinding()]
 param(
     [switch]$Check,
-    [switch]$NoWebView2,
+    [switch]$NoWebView2, # Compatibilidad heredada; ya no omite requisitos WebView2 obligatorios.
     [string]$AppDir = ""
 )
 
@@ -71,6 +71,85 @@ function Get-MariaDbExe {
     return $null
 }
 
+function Get-MariaDbBinDirectory {
+    $roots = @($env:ProgramFiles, ${env:ProgramFiles(x86)}) | Where-Object { $_ } | Select-Object -Unique
+    foreach ($root in $roots) {
+        if (-not (Test-Path -LiteralPath $root -PathType Container)) { continue }
+        $dirs = Get-ChildItem -LiteralPath $root -Directory -Filter "MariaDB*" -ErrorAction SilentlyContinue |
+            Sort-Object Name -Descending
+        foreach ($dir in $dirs) {
+            $bin = Join-Path $dir.FullName "bin"
+            if (Test-Path -LiteralPath (Join-Path $bin "mariadb-install-db.exe") -PathType Leaf) {
+                return $bin
+            }
+        }
+    }
+
+    $command = Get-Command "mariadb-install-db.exe" -CommandType Application -ErrorAction SilentlyContinue |
+        Select-Object -First 1
+    if ($command) { return (Split-Path -Path $command.Source -Parent) }
+    return $null
+}
+
+function Initialize-MariaDbService {
+    Write-Host "" 
+    Write-Host "Inicializando el servicio MariaDB..." -ForegroundColor Cyan
+
+    if (-not (Test-Admin)) {
+        Write-Host "Se requieren permisos de administrador para inicializar e iniciar MariaDB." -ForegroundColor Red
+        return $false
+    }
+
+    $existingService = Get-Service -Name "MariaDB" -ErrorAction SilentlyContinue
+    if ($existingService) {
+        if ($existingService.Status -ne "Running") {
+            try {
+                Start-Service -Name "MariaDB" -ErrorAction Stop
+                $existingService = Get-Service -Name "MariaDB"
+            }
+            catch {
+                Write-Host "No se pudo iniciar el servicio MariaDB: $($_.Exception.Message)" -ForegroundColor Red
+                return $false
+            }
+        }
+        if ($existingService.Status -eq "Running") {
+            Write-Host "El servicio MariaDB ya existe y esta iniciado." -ForegroundColor Green
+            return $true
+        }
+    }
+
+    $bin = Get-MariaDbBinDirectory
+    if (-not $bin) {
+        Write-Host "No se encontro mariadb-install-db.exe en la instalacion de MariaDB." -ForegroundColor Red
+        return $false
+    }
+
+    $installDb = Join-Path $bin "mariadb-install-db.exe"
+    $dataDir = "C:\mariadb-data"
+    try {
+        & $installDb "--datadir=$dataDir" "--service=MariaDB" "--password=$RootPass" "--port=$DbPort"
+        $installExitCode = $LASTEXITCODE
+        if ($installExitCode -ne 0) {
+            Write-Host "mariadb-install-db.exe termino con el codigo $installExitCode." -ForegroundColor Red
+            return $false
+        }
+
+        Start-Service -Name "MariaDB" -ErrorAction Stop
+        $service = Get-Service -Name "MariaDB" -ErrorAction Stop
+        if ($service.Status -ne "Running") {
+            Write-Host "El servicio MariaDB se creo, pero no quedo iniciado." -ForegroundColor Red
+            return $false
+        }
+
+        Write-Host "MariaDB inicializado e iniciado correctamente en el puerto $DbPort." -ForegroundColor Green
+        return $true
+    }
+    catch {
+        Write-Host "Error al inicializar o iniciar MariaDB: $($_.Exception.Message)" -ForegroundColor Red
+        return $false
+    }
+}
+
 function Test-MariaDbInstalled {
     return [bool](Get-MariaDbExe)
 }
@@ -102,17 +181,28 @@ function Invoke-MariaDb {
     param(
         [string]$User = "root",
         [string]$Password = "",
-        [string]$Sql
+        [string]$Sql,
+        [switch]$OutputOnly
     )
 
     $exe = Get-MariaDbExe
-    if (-not $exe) { return 1 }
+    if (-not $exe) {
+        if ($OutputOnly) { return $null }
+        return 1
+    }
 
     $cliArgs = @("-h", "127.0.0.1", "-P", "$DbPort", "-u", $User, "--connect-timeout=5", "-N", "-B", "-e", $Sql)
     if ($Password) { $cliArgs = @("-p$Password") + $cliArgs }
 
     $output = & $exe @cliArgs 2>&1
-    return $LASTEXITCODE
+    $exitCode = $LASTEXITCODE
+
+    if ($OutputOnly) {
+        if ($exitCode -ne 0) { return $null }
+        return (($output | ForEach-Object { "$_" }) -join [Environment]::NewLine).Trim()
+    }
+
+    return $exitCode
 }
 
 function Test-MariaDbConfigured {
@@ -125,7 +215,12 @@ function Test-DatabaseReady {
     if (-not (Test-MariaDbConfigured)) { return $false }
 
     $sql = "SELECT COUNT(*) FROM INFORMATION_SCHEMA.SCHEMATA WHERE SCHEMA_NAME='$DbName'"
-    if ((Invoke-MariaDb -User "root" -Password $RootPass -Sql $sql) -ne 0) { return $false }
+    $result = Invoke-MariaDb -User "root" -Password $RootPass -Sql $sql -OutputOnly
+    if ($null -eq $result) { return $false }
+
+    [long]$databaseCount = 0
+    if (-not [long]::TryParse($result.Trim(), [ref]$databaseCount)) { return $false }
+    if ($databaseCount -lt 1) { return $false }
 
     if ($AppDir) {
         $conf = Join-Path $AppDir "multipoint.conf"
@@ -165,6 +260,14 @@ function Install-MariaDbServer {
     }
 
     Refresh-Path
+
+    if (Test-MariaDbInstalled) {
+        [void](Initialize-MariaDbService)
+    }
+    else {
+        Write-Host "No se pudo localizar la instalacion de MariaDB despues de WinGet." -ForegroundColor Red
+    }
+
     Read-Host "Pulsa Enter para continuar" | Out-Null
 }
 
@@ -499,16 +602,29 @@ function Show-Status {
     $status = Get-Status
     Clear-Host
 
-    # Encabezado MULTIPOINT en arte de bloques.
-    Write-Host "+-----------------------------------------------------------+" -ForegroundColor Yellow
-    Write-Host "|#   # #   # #     ##### ##### ####   ###  ##### #   # #####|" -ForegroundColor Yellow
-    Write-Host "|## ## #   # #       #     #   #   # #   #   #   ##  #   #  |" -ForegroundColor Yellow
-    Write-Host "|# # # #   # #       #     #   ####  #   #   #   # # #   #  |" -ForegroundColor Yellow
-    Write-Host "|#   # #   # #       #     #   #     #   #   #   #  ##   #  |" -ForegroundColor Yellow
-    Write-Host "|#   #  ###  #####   #   ##### #      ###  ##### #   #   #  |" -ForegroundColor Yellow
-    Write-Host "|                     MultiPoint v2.0.0                     |" -ForegroundColor Yellow
-    Write-Host "|                 Verificacion de requisitos                |" -ForegroundColor Yellow
-    Write-Host "+-----------------------------------------------------------+" -ForegroundColor Yellow
+    # Encabezado MULTIPOINT: tipografia ASCII 5x7, limpia y legible.
+    $bannerWidth = 67
+    $innerWidth = $bannerWidth - 4
+    $bannerBorder = "+" + ("-" * ($bannerWidth - 2)) + "+"
+    $logo = @(
+        "#...# #...# #.... ##### ##### ####. .###. ##### #...# #####",
+        "##.## #...# #.... ..#.. ..#.. #...# #...# ..#.. ##..# ..#..",
+        "#.#.# #...# #.... ..#.. ..#.. #...# #...# ..#.. ##..# ..#..",
+        "#...# #...# #.... ..#.. ..#.. ####. #...# ..#.. #.#.# ..#..",
+        "#...# #...# #.... ..#.. ..#.. #.... #...# ..#.. #..## ..#..",
+        "#...# #...# #.... ..#.. ..#.. #.... #...# ..#.. #..## ..#..",
+        "#...# .###. ##### ..#.. ##### #.... .###. ##### #...# ..#.."
+    )
+
+    Write-Host $bannerBorder -ForegroundColor DarkCyan
+    foreach ($line in $logo) {
+        $padding = [Math]::Max(0, [int](($innerWidth - $line.Length) / 2))
+        $content = (" " * $padding) + $line
+        Write-Host ("| " + $content.PadRight($innerWidth) + " |") -ForegroundColor Cyan
+    }
+    Write-Host ("| " + "ADMINISTRADOR DE REQUISITOS".PadLeft([int](($innerWidth + 27) / 2)).PadRight($innerWidth) + " |") -ForegroundColor White
+    Write-Host ("| " + "Version 2.0.1  -  Verificacion del entorno".PadLeft([int](($innerWidth + 43) / 2)).PadRight($innerWidth) + " |") -ForegroundColor DarkGray
+    Write-Host $bannerBorder -ForegroundColor DarkCyan
     Write-Host ""
 
     function Write-StatusRow {
@@ -540,6 +656,7 @@ function Show-Status {
     Write-StatusRow -Ok $status.MariaDbConfigured -Label "MariaDB root/$RootPass en 127.0.0.1:$DbPort"
     Write-StatusRow -Ok $status.DatabaseReady -Label "Base de datos $DbName y multipoint.conf"
     Write-StatusRow -Ok $status.WebView2 -Label "Microsoft Edge WebView2 Runtime" -Extra "$webViewExtra"
+    Write-StatusRow -Ok $status.WebView2Machine -Label "WEBVIEW2_BROWSER_EXECUTABLE_FOLDER (Machine, obligatorio)"
     Write-StatusRow -Ok $status.VCRedist -Label "Visual C++ 2015-2022 x64"
 
     if ($status.Winget) {
@@ -563,7 +680,8 @@ function Test-AllRequired {
     if (-not $Status.MariaDbConfigured) { return $false }
     if (-not $Status.DatabaseReady) { return $false }
     if (-not $Status.VCRedist) { return $false }
-    if (-not $NoWebView2 -and -not $Status.WebView2) { return $false }
+    if (-not $Status.WebView2) { return $false }
+    if (-not $Status.WebView2Machine) { return $false }
     return $true
 }
 
@@ -602,7 +720,7 @@ while ($true) {
         Write-Host "  3) Crear base de datos (bloqueado: configura MariaDB primero)" -ForegroundColor DarkGray
     }
     Write-Host "  4) Instalar Microsoft Edge WebView2 Runtime"
-    Write-Host "  5) Configurar WEBVIEW2_BROWSER_EXECUTABLE_FOLDER (Machine, opcional)"
+    Write-Host "  5) Configurar WEBVIEW2_BROWSER_EXECUTABLE_FOLDER (Machine, obligatorio)"
     Write-Host "  6) Instalar Visual C++ 2015-2022 x64"
     Write-Host "  7) Volver a verificar"
     Write-Host "  8) Instalar o reparar WinGet"

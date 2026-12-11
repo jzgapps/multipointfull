@@ -29,6 +29,8 @@ fn write_setup_scripts(dir: &std::path::Path) -> std::io::Result<()> {
     std::fs::create_dir_all(dir)?;
     for (name, body) in [("req-check.ps1", REQ_CHECK), ("setup-db.ps1", SETUP_DB)] {
         let path = dir.join(name);
+        // El archivo puede traer BOM: se escribe uno solo.
+        let body = body.trim_start_matches('\u{feff}');
         let wanted = format!("\u{feff}{body}");
         if std::fs::read_to_string(&path).map(|s| s == wanted).unwrap_or(false) {
             continue;

@@ -843,7 +843,7 @@ dependencies = [
 
 [[package]]
 name = "multipoint-core"
-version = "2.0.0"
+version = "2.0.1"
 dependencies = [
  "axum",
  "bcrypt",
@@ -857,7 +857,7 @@ dependencies = [
 
 [[package]]
 name = "multipoint-server"
-version = "2.0.0"
+version = "2.0.1"
 dependencies = [
  "multipoint-core",
  "tokio",
