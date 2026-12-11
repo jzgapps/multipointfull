@@ -13,6 +13,9 @@ use std::sync::{Arc, RwLock};
 const INDEX_HTML: &str = include_str!("../../index.html");
 const STYLES_CSS: &str = include_str!("../../styles.css");
 const APP_JS: &str = include_str!("../../app.js");
+// Datos semilla compartidos: los usa el servidor al crear la BD y la web
+// (localStorage) al sembrar por primera vez.
+const SEED_JSON: &str = include_str!("../../seed.json");
 
 // Verificador de requisitos embebido. Se escribe en %LOCALAPPDATA%\MultiPoint\setup
 // (junto a setup-db.ps1) y se ejecuta antes de arrancar el servidor.
@@ -129,6 +132,9 @@ async fn styles() -> Response {
 async fn appjs() -> Response {
     respond("app.js", APP_JS, "application/javascript; charset=utf-8")
 }
+async fn seedjson() -> Response {
+    respond("seed.json", SEED_JSON, "application/json; charset=utf-8")
+}
 async fn not_found() -> Response {
     (StatusCode::NOT_FOUND, "no encontrado").into_response()
 }
@@ -228,6 +234,7 @@ pub async fn start_server(open_browser: bool) -> u16 {
         .route("/index.html", get(index))
         .route("/styles.css", get(styles))
         .route("/app.js", get(appjs))
+        .route("/seed.json", get(seedjson))
         .fallback(not_found);
 
     let addr_base = "0.0.0.0";

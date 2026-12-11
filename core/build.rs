@@ -5,6 +5,7 @@ fn main() {
         "../../index.html",
         "../../styles.css",
         "../../app.js",
+        "../../seed.json",
         "../../setup/req-check.ps1",
         "../../scripts/setup-db.ps1",
     ] {

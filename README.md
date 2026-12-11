@@ -2,7 +2,7 @@
 
 Sistema de **Punto de Venta (PDV)** para abarrotes, tiendas y minimercados, reescrito desde cero en **Rust** con las mismas funciones que el original *Abarrotes Punto de Venta* (ver `ANALISIS.md`).
 
-**Versión actual: 2.0.1**
+**Versión actual: 2.0.2**
 
 | Cómo usarlo | Dónde | Almacenamiento |
 |---|---|---|
@@ -73,6 +73,7 @@ Especiales: `POST /api/tickets {ticket,lines}` (cierra venta ⇒ descuenta stock
 
 ```
 / index.html, styles.css, app.js     ← GitHub Pages (modo localStorage)
+/ seed.json                         ← datos semilla (servidor y web)
 / AGENTS.md, MEMORY.md, ANALISIS.md, README.md
 / docs/Guia-de-Usuario-MultiPoint.pdf
 / setup/req-check.ps1               ← verificador de requisitos (embebido en los .exe)
@@ -98,6 +99,7 @@ Especiales: `POST /api/tickets {ticket,lines}` (cierra venta ⇒ descuenta stock
 - **v1.3.4** - modal "Acerca de" (icono, autor Jeyson Zuñiga/JZG Apps, correo, GitHub, versión y aviso legal) accesible desde el login y desde la barra superior; los .exe ya no abren ventana de consola y llevan Editor (CompanyName) y copyright en sus propiedades.
 - **v2.0.0** - verificador de requisitos antes de arrancar (servidor y escritorio): instala MariaDB Server por WinGet, configura root/multipoint en el puerto 3306, crea la BD con `setup-db.ps1` (bloqueado hasta configurar MariaDB), instala WebView2 y Visual C++ 2015-2022 x64. Sin Node.js ni tcpReceiverServer.
 - **v2.0.1** - verificador mejorado: banner nuevo, inicializa el servicio MariaDB si hace falta (`mariadb-install-db.exe`), comprueba de verdad que la BD existe y exige la variable Machine `WEBVIEW2_BROWSER_EXECUTABLE_FOLDER` además del runtime.
+- **v2.0.2** - datos semilla unificados en `seed.json` (10 productos con precios en COP y las mismas 6 categorías) para servidor y web; la interfaz dice **Categoría** en vez de "Departamento"; scripts `setup-db.ps1` y `req-check.ps1` actualizados; enlace "Acerca de" centrado en el login.
 
 ## Licencia
 

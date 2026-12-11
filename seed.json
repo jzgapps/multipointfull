@@ -1,0 +1,22 @@
+{
+  "departments": [
+    "Bebidas",
+    "Abarrotes",
+    "Lácteos",
+    "Snacks",
+    "Limpieza",
+    "Frutas y verduras"
+  ],
+  "products": [
+    { "sku": "AB-001", "name": "Refresco Cola 600ml", "dept": 1, "cost": 2800, "price": 3500, "stock": 48, "unit": "pza" },
+    { "sku": "AB-002", "name": "Agua natural 1L", "dept": 1, "cost": 1700, "price": 2500, "stock": 36, "unit": "pza" },
+    { "sku": "AB-003", "name": "Leche entera 1L", "dept": 3, "cost": 3800, "price": 4800, "stock": 24, "unit": "pza" },
+    { "sku": "AB-004", "name": "Pan blanco paquete", "dept": 2, "cost": 4200, "price": 5500, "stock": 20, "unit": "pza" },
+    { "sku": "AB-005", "name": "Arroz 1kg", "dept": 2, "cost": 3500, "price": 4500, "stock": 30, "unit": "pza" },
+    { "sku": "AB-006", "name": "Frijol negro 1kg", "dept": 2, "cost": 6200, "price": 8000, "stock": 25, "unit": "pza" },
+    { "sku": "AB-008", "name": "Papas fritas 45g", "dept": 4, "cost": 1800, "price": 2500, "stock": 40, "unit": "pza" },
+    { "sku": "AB-009", "name": "Jabón de trampa", "dept": 5, "cost": 2200, "price": 2900, "stock": 30, "unit": "pza" },
+    { "sku": "AB-011", "name": "Plátano", "dept": 6, "cost": 2200, "price": 3200, "stock": 20, "unit": "kg" },
+    { "sku": "AB-012", "name": "Tomate", "dept": 6, "cost": 3200, "price": 4500, "stock": 15, "unit": "kg" }
+  ]
+}

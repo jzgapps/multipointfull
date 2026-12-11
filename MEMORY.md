@@ -186,3 +186,33 @@ Estado declarado **última versión estable** por el usuario. Para revertir:
   - **Verificado**: sintaxis del script (Parser), PE subsystem=2 (GUI) en ambos .exe, FileVersion 2.0.1, CompanyName "Jeyson Zuniga (JZG Apps)", cadenas embebidas nuevas en ambos binarios ("ADMINISTRADOR DE REQUISITOS", "Version 2.0.1", "…(Machine, obligatorio)") y ausencia del banner anterior; arranque de prueba con `MP_SKIP_REQ=1` en el puerto 8082 -> `health {"version":"2.0.1"}` y `app.js` con `APP_VERSION = '2.0.1'`.
   - La instalacion de `%LOCALAPPDATA%\Programs\MultiPoint` sigue en 2.0.0 (no se toco).
   - Pendiente: publicar v2.0.1 (push, release, tag remoto) cuando el usuario lo confirme.
+
+- 2026-12-10: **v2.0.2 - datos semilla unificados, "Categoria", scripts externos y login**:
+  - **`seed.json`** (nuevo, en la raiz): 6 departamentos y **10 productos con precios en COP**
+    (AB-001..AB-006, AB-008, AB-009, AB-011, AB-012; se quitaron Aceite y Detergente).
+    Lo consumen los dos modos: `core/src/db.rs` (`SEED_JSON` + `SeedFile`/`SeedProduct`, inserta
+    solo si las tablas estan vacias) y `app.js` `seedLocal()` (fetch de `seed.json`, sigue siendo
+    idempotente por `mp.seeded`). `seed.json` se embebe en el .exe y se sirve en `/seed.json`
+    (`core/src/lib.rs`), agregado a `rerun-if-changed` de `core/build.rs`.
+  - **UI**: "Departamento" pasa a **Categoria** (tabla de productos, modal de producto, "Sin
+    categoria", "Nueva categoria", "Ventas por categoria"). Los nombres internos
+    (`departments`, `department_id`, columnas CSV "departamento") se mantienen por compatibilidad.
+  - **Scripts externos del usuario**: `scripts/setup-db.ps1` y `setup/req-check.ps1` reemplazados
+    tal cual (setup-db ahora valida identificadores, es mas robusto; req-check ajusta el banner).
+    Se subio a 2.0.2 el texto del banner y `Version` en el resto de etiquetas.
+  - **Login**: `.about-link` pasa de `inline-block` a `block` con `margin: 6px auto 0`, queda
+    centrado en la tarjeta (E2E: desvio 0 px).
+  - Version **2.0.2** en `APP_VERSION`, `core/server/desktop Cargo.toml`, `desktop/tauri.conf.json`,
+    README (version, changelog, estructura) y guia PDF (12 menciones).
+  - **Compilado sin instalar**: `multipoint-server.exe` (4.358.144 B), `multipoint-desktop.exe`
+    (12.422.656 B); instaladores `MultiPoint_2.0.2_x64-setup.exe` (2,62 MB) y
+    `MultiPoint_2.0.2_x64_en-US.msi` (3,98 MB).
+  - **Verificado**: `node --check app.js`, sintaxis de ambos .ps1 (Parser), PE subsystem=2 (GUI),
+    FileVersion 2.0.2, CompanyName correcto, scripts embebidos identicos byte a byte a los del repo
+    (req-check LF, setup-db CRLF), E2E web/localStorage 14/14 PASS (siembra 10 productos desde
+    seed.json, SKUs, IVA 19, "Categoria" en productos y reportes, "Acerca de" centrado) y prueba de
+    siembra en BD nueva (usuario temporal sobre `mp_seed_test`): 6 departamentos, 10 productos con
+    los precios en COP; BD y usuario de prueba eliminados al terminar.
+  - La instalacion local (`%LOCALAPPDATA%\Programs\MultiPoint`) sigue en 2.0.0: no se instalo nada.
+  - Pendiente: publicar v2.0.2 (push, release, tag remoto) cuando el usuario lo confirme tras
+    probar el instalador.

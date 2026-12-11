@@ -10,7 +10,7 @@ const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
 const round2 = (n) => Math.round((Number(n) + Number.EPSILON) * 100) / 100;
-const APP_VERSION = '2.0.1';
+const APP_VERSION = '2.0.2';
 const now = () => Date.now();
 const money = (n) => (S.config.currency || '$') + round2(n || 0).toLocaleString('es-CO', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const fmtDT = (ms) => (ms ? new Date(Number(ms)).toLocaleString('es-CO', { dateStyle: 'short', timeStyle: 'short' }) : '—');
@@ -83,7 +83,7 @@ const Store = {
       }
     } catch (e) { /* sin servidor → local */ }
     this.mode = 'local';
-    seedLocal();
+    await seedLocal();
     if (this.token && this.token.startsWith('u:')) {
       const id = Number(this.token.slice(2));
       this.user = getLColl('users').find((u) => u.id === id && u.active) || null;
@@ -313,25 +313,20 @@ function applyStock(ticket, sign) {
   setLColl('inventory_movements', movs);
 }
 
-function seedLocal() {
+async function seedLocal() {
   if (localStorage.getItem('mp.seeded')) { migrateLocal(); return; }
+  // Misma lista que usa el servidor (seed.json embebido en el .exe).
+  let seed;
+  try {
+    seed = await (await fetch('seed.json', { cache: 'no-store' })).json();
+  } catch (e) {
+    return; // sin seed.json no se marca como sembrado: se reintenta al abrir
+  }
   localStorage.setItem('mp.seeded', '1');
-  setLColl('departments', [
-    { id: 1, name: 'Bebidas', sort: 0 }, { id: 2, name: 'Abarrotes', sort: 1 },
-    { id: 3, name: 'Lácteos', sort: 2 }, { id: 4, name: 'Snacks', sort: 3 },
-    { id: 5, name: 'Limpieza', sort: 4 }, { id: 6, name: 'Frutas y verduras', sort: 5 },
-  ]);
-  const cat = [
-    ['AB-001', 'Refresco Cola 600ml', 1, 12, 18, 48, 'pza'], ['AB-002', 'Agua natural 1L', 1, 8, 12, 36, 'pza'],
-    ['AB-003', 'Leche entera 1L', 3, 20, 26, 24, 'pza'], ['AB-004', 'Pan blanco paquete', 2, 18, 25, 20, 'pza'],
-    ['AB-005', 'Arroz 1kg', 2, 14, 21, 30, 'pza'], ['AB-006', 'Frijol negro 1kg', 2, 16, 24, 25, 'pza'],
-    ['AB-007', 'Aceite vegetal 1L', 2, 32, 43, 15, 'pza'], ['AB-008', 'Papas fritas 45g', 4, 9, 14, 40, 'pza'],
-    ['AB-009', 'Jabón de trampa', 5, 11, 17, 30, 'pza'], ['AB-010', 'Detergente 1kg', 5, 45, 62, 12, 'pza'],
-    ['AB-011', 'Plátano', 6, 18, 26, 20, 'kg'], ['AB-012', 'Tomate', 6, 22, 32, 15, 'kg'],
-  ];
-  setLColl('products', cat.map((c, i) => ({
-    id: i + 1, sku: c[0], name: c[1], department_id: c[2], barcode: '', cost: c[3], price: c[4],
-    tax_pct: 19, stock: c[5], unit: c[6], min_stock: 5, active: 1,
+  setLColl('departments', seed.departments.map((name, i) => ({ id: i + 1, name, sort: i })));
+  setLColl('products', seed.products.map((p, i) => ({
+    id: i + 1, sku: p.sku, name: p.name, department_id: p.dept, barcode: '', cost: p.cost,
+    price: p.price, tax_pct: 19, stock: p.stock, unit: p.unit, min_stock: 5, active: 1,
   })));
   setLColl('config', [{
     business_name: 'Mi Negocio', business_nit: '900000000-1', business_address: '', business_phone: '',
@@ -1105,7 +1100,7 @@ async function renderProductos() {
   const draw = () => {
     const q = ($('#prod-q').value || '').toLowerCase();
     const rows = S.products.filter((p) => !q || String(p.name).toLowerCase().includes(q) || String(p.sku).toLowerCase().includes(q) || String(p.barcode).includes(q));
-    $('#prod-tbl').innerHTML = `<thead><tr><th>SKU</th><th>Producto</th><th>Departamento</th>
+    $('#prod-tbl').innerHTML = `<thead><tr><th>SKU</th><th>Producto</th><th>Categoría</th>
       <th class="num">Precio</th><th class="num">IVA%</th><th class="num">Costo</th>
       <th class="num">Stock</th><th class="num">Mín</th><th>Unidad</th><th></th></tr></thead><tbody>
       ${rows.map((p) => {
@@ -1168,10 +1163,10 @@ function productModal(p, onSave) {
       <div><label class="fl">Nombre *</label><input id="pm-name" value="${esc(p.name)}"></div>
       <div><label class="fl">SKU / código</label><input id="pm-sku" value="${esc(p.sku)}"></div>
       <div><label class="fl">Código de barras</label><input id="pm-barcode" value="${esc(p.barcode || '')}"></div>
-      <div><label class="fl">Departamento</label>
-        <select id="pm-dept"><option value="">Sin departamento</option>
+      <div><label class="fl">Categoría</label>
+        <select id="pm-dept"><option value="">Sin categoría</option>
           ${S.departments.map((d) => `<option value="${d.id}" ${Number(d.id) === Number(p.department_id) ? 'selected' : ''}>${esc(d.name)}</option>`).join('')}
-          <option value="__new">+ Nuevo departamento…</option>
+          <option value="__new">+ Nueva categoría…</option>
         </select></div>
       <div><label class="fl">Costo</label><input id="pm-cost" type="number" step="any" value="${p.cost}"></div>
       <div><label class="fl">Precio de venta</label><input id="pm-price" type="number" step="any" value="${p.price}"></div>
@@ -1188,7 +1183,7 @@ function productModal(p, onSave) {
     </div>`);
   $('#pm-dept', m).onchange = async (e) => {
     if (e.target.value !== '__new') return;
-    const name = prompt('Nombre del nuevo departamento:');
+    const name = prompt('Nombre de la nueva categoría:');
     if (!name) { e.target.value = ''; return; }
     const d = await Store.save('departments', { name, sort: S.departments.length });
     S.departments.push(d);
@@ -1295,7 +1290,7 @@ function inventoryReportHtml(products) {
   const tot = rows.reduce((t, [, v]) => ({ units: t.units + v.units, cost: t.cost + v.cost, sale: t.sale + v.sale }), { units: 0, cost: 0, sale: 0 });
   const max = Math.max(1, ...rows.map(([, v]) => v.cost));
   return `<div class="card"><h3 style="margin-bottom:8px">Reporte de inventario (valorizado)</h3>
-    <table class="tbl"><thead><tr><th>Departamento</th><th class="num">Unidades</th>
+    <table class="tbl"><thead><tr><th>Categoría</th><th class="num">Unidades</th>
       <th class="num">Valor a costo</th><th class="num">Valor a precio</th><th></th></tr></thead>
     <tbody>${rows.length ? rows.map(([d, v]) => `<tr><td>${esc(d)}</td><td class="num">${round2(v.units)}</td>
       <td class="num">${money(v.cost)}</td><td class="num">${money(v.sale)}</td>
@@ -1772,8 +1767,8 @@ async function runReport(from, to) {
           <td style="width:120px"><div class="bar"><i style="width:${Math.round((p.total / maxProd) * 100)}%"></i></div></td></tr>`).join('')
           : '<tr><td colspan="4" class="muted">Sin datos</td></tr>'}</tbody></table></div>
     </div>
-    <div class="card"><h3 style="margin-bottom:8px">Ventas por departamento</h3>
-      <table class="tbl"><thead><tr><th>Departamento</th><th class="num">Total</th><th class="num">Participación</th></tr></thead>
+    <div class="card"><h3 style="margin-bottom:8px">Ventas por categoría</h3>
+      <table class="tbl"><thead><tr><th>Categoría</th><th class="num">Total</th><th class="num">Participación</th></tr></thead>
       <tbody>${deptArr.length ? deptArr.map(([d, v]) => `<tr><td>${esc(d)}</td><td class="num">${money(v)}</td>
         <td class="num">${total ? Math.round((v / total) * 100) : 0}%</td></tr>`).join('')
         : '<tr><td colspan="3" class="muted">Sin datos</td></tr>'}</tbody></table></div>`;

@@ -623,7 +623,7 @@ function Show-Status {
         Write-Host ("| " + $content.PadRight($innerWidth) + " |") -ForegroundColor Cyan
     }
     Write-Host ("| " + "ADMINISTRADOR DE REQUISITOS".PadLeft([int](($innerWidth + 27) / 2)).PadRight($innerWidth) + " |") -ForegroundColor White
-    Write-Host ("| " + "Version 2.0.1  -  Verificacion del entorno".PadLeft([int](($innerWidth + 43) / 2)).PadRight($innerWidth) + " |") -ForegroundColor DarkGray
+    Write-Host ("| " + "Version 2.0.2  -  Verificacion del entorno".PadLeft([int](($innerWidth + 43) / 2)).PadRight($innerWidth) + " |") -ForegroundColor DarkGray
     Write-Host $bannerBorder -ForegroundColor DarkCyan
     Write-Host ""
 
@@ -655,8 +655,20 @@ function Show-Status {
     Write-StatusRow -Ok $status.MariaDbInstalled -Label "MariaDB Server" -Extra "$mariadbExtra"
     Write-StatusRow -Ok $status.MariaDbConfigured -Label "MariaDB root/$RootPass en 127.0.0.1:$DbPort"
     Write-StatusRow -Ok $status.DatabaseReady -Label "Base de datos $DbName y multipoint.conf"
-    Write-StatusRow -Ok $status.WebView2 -Label "Microsoft Edge WebView2 Runtime" -Extra "$webViewExtra"
-    Write-StatusRow -Ok $status.WebView2Machine -Label "WEBVIEW2_BROWSER_EXECUTABLE_FOLDER (Machine, obligatorio)"
+    # WebView2 solo se marca como OK cuando el Runtime esta instalado
+    # y la variable de entorno Machine apunta a una carpeta valida.
+    $webView2Ready = ($status.WebView2 -and $status.WebView2Machine)
+    $webView2MachineFolder = Get-WebView2MachineFolder
+    $webView2Detail = if ($webViewExtra) { $webViewExtra } else { "Runtime no detectado" }
+
+    if ($webView2MachineFolder) {
+        $webView2Detail += " | Machine: $webView2MachineFolder"
+    }
+    else {
+        $webView2Detail += " | Variable Machine no configurada"
+    }
+
+    Write-StatusRow -Ok $webView2Ready -Label "Microsoft Edge WebView2 Runtime + variable Machine" -Extra $webView2Detail
     Write-StatusRow -Ok $status.VCRedist -Label "Visual C++ 2015-2022 x64"
 
     if ($status.Winget) {

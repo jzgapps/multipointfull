@@ -141,6 +141,33 @@ fn strip_comments(sql: &str) -> String {
         .to_string()
 }
 
+const SEED_JSON: &str = include_str!("../../seed.json");
+
+#[derive(serde::Deserialize)]
+struct SeedFile {
+    departments: Vec<String>,
+    products: Vec<SeedProduct>,
+}
+
+#[derive(serde::Deserialize)]
+struct SeedProduct {
+    sku: String,
+    name: String,
+    dept: i64,
+    cost: f64,
+    price: f64,
+    stock: f64,
+    unit: String,
+}
+
+/// Datos semilla compartidos con la version web (`seed.json`).
+fn seed_data() -> SeedFile {
+    serde_json::from_str(SEED_JSON).unwrap_or(SeedFile {
+        departments: Vec::new(),
+        products: Vec::new(),
+    })
+}
+
 async fn seed(pool: &MySqlPool) -> Result<(), sqlx::Error> {
     let n: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM users")
         .fetch_one(pool)
@@ -157,19 +184,11 @@ async fn seed(pool: &MySqlPool) -> Result<(), sqlx::Error> {
         .await?;
     }
 
+    let seed = seed_data();
+
     let deps: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM departments").fetch_one(pool).await?;
     if deps == 0 {
-        for (i, name) in [
-            "Bebidas",
-            "Abarrotes",
-            "Lácteos",
-            "Snacks",
-            "Limpieza",
-            "Frutas y verduras",
-        ]
-        .iter()
-        .enumerate()
-        {
+        for (i, name) in seed.departments.iter().enumerate() {
             sqlx::query("INSERT INTO departments (name, sort) VALUES (?, ?)")
                 .bind(name)
                 .bind(i as i64)
@@ -180,33 +199,18 @@ async fn seed(pool: &MySqlPool) -> Result<(), sqlx::Error> {
 
     let prods: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM products").fetch_one(pool).await?;
     if prods == 0 {
-        // (sku, nombre, dept, costo, precio, stock, unidad)
-        let catalog: [(&str, &str, i64, f64, f64, f64, &str); 12] = [
-            ("AB-001", "Refresco Cola 600ml", 1, 12.0, 18.0, 48.0, "pza"),
-            ("AB-002", "Agua natural 1L", 1, 8.0, 12.0, 36.0, "pza"),
-            ("AB-003", "Leche entera 1L", 3, 20.0, 26.0, 24.0, "pza"),
-            ("AB-004", "Pan blanco paquete", 2, 18.0, 25.0, 20.0, "pza"),
-            ("AB-005", "Arroz 1kg", 2, 14.0, 21.0, 30.0, "pza"),
-            ("AB-006", "Frijol negro 1kg", 2, 16.0, 24.0, 25.0, "pza"),
-            ("AB-007", "Aceite vegetal 1L", 2, 32.0, 43.0, 15.0, "pza"),
-            ("AB-008", "Papas fritas 45g", 4, 9.0, 14.0, 40.0, "pza"),
-            ("AB-009", "Jabón de trampa", 5, 11.0, 17.0, 30.0, "pza"),
-            ("AB-010", "Detergente 1kg", 5, 45.0, 62.0, 12.0, "pza"),
-            ("AB-011", "Plátano", 6, 18.0, 26.0, 20.0, "kg"),
-            ("AB-012", "Tomate", 6, 22.0, 32.0, 15.0, "kg"),
-        ];
-        for (sku, name, dept, cost, price, stock, unit) in catalog {
+        for p in &seed.products {
             sqlx::query(
                 "INSERT INTO products (sku, name, department_id, barcode, cost, price, tax_pct, stock, unit, min_stock, active) \
                  VALUES (?, ?, ?, '', ?, ?, 19, ?, ?, 5, 1)",
             )
-            .bind(sku)
-            .bind(name)
-            .bind(dept)
-            .bind(cost)
-            .bind(price)
-            .bind(stock)
-            .bind(unit)
+            .bind(&p.sku)
+            .bind(&p.name)
+            .bind(p.dept)
+            .bind(p.cost)
+            .bind(p.price)
+            .bind(p.stock)
+            .bind(&p.unit)
             .execute(pool)
             .await?;
         }
