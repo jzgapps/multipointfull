@@ -248,3 +248,8 @@ Estado declarado **última versión estable** por el usuario. Para revertir:
     `WEBVIEW2_BROWSER_EXECUTABLE_FOLDER` (opcion 5 del menu, requiere permisos de administrador);
     el resto de requisitos en verde. Por eso las pruebas se hicieron con `MP_SKIP_REQ=1`.
   - Pendiente: confirmacion del usuario para subir v2.1.0 (push, release, tag remoto y Pages).
+
+- 2026-12-10: **v2.1.0 publicada** (tag `v2.1.0` + `stable-2.1.0` + `v2.1.0-estable`, commit
+  `a61cbf0`): release "MultiPointFull v2.1.0" con 7 assets (exes servidor/escritorio, NSIS, MSI,
+  `setup-db.ps1`, `req-check.ps1` y guia PDF); GitHub la marca como *latest*. GitHub Pages sirve
+  `APP_VERSION = '2.1.0'`, `seed.json` (10 productos) y el codigo del alta rapida de clientes.
