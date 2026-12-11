@@ -623,7 +623,7 @@ function Show-Status {
         Write-Host ("| " + $content.PadRight($innerWidth) + " |") -ForegroundColor Cyan
     }
     Write-Host ("| " + "ADMINISTRADOR DE REQUISITOS".PadLeft([int](($innerWidth + 27) / 2)).PadRight($innerWidth) + " |") -ForegroundColor White
-    Write-Host ("| " + "Version 2.2.0  -  Verificacion del entorno".PadLeft([int](($innerWidth + 43) / 2)).PadRight($innerWidth) + " |") -ForegroundColor DarkGray
+    Write-Host ("| " + "Version 2.2.1  -  Verificacion del entorno".PadLeft([int](($innerWidth + 43) / 2)).PadRight($innerWidth) + " |") -ForegroundColor DarkGray
     Write-Host $bannerBorder -ForegroundColor DarkCyan
     Write-Host ""
 
