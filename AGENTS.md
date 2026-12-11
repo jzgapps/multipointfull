@@ -17,6 +17,21 @@
 - **Verificador de requisitos**: `setup/req-check.ps1` (`-Check` silencioso, sin argumentos = menú). Va embebido en los .exe y se ejecuta antes de arrancar; se extrae a `%LOCALAPPDATA%\MultiPoint\setup`. `MP_SKIP_REQ=1` lo omite (desarrollo/pruebas).
 - El servidor crea las tablas solas al arrancar (`schema.sql` embebido, `CREATE TABLE IF NOT EXISTS`).
 
+## Versionado (SemVer)
+
+Formato **MAYOR.MENOR.PARCHE** (`2.4.1`); los aumentos son **major**, **minor** y **patch** (mayor, menor, parche). Se aplica a partir de la última versión publicada (**2.1.0**) y cada número se incrementa de uno en uno (sin ceros a la izquierda, sin reutilizar versiones ya publicadas).
+
+| Incremento | Cuándo (en este proyecto) | Ejemplos |
+|---|---|---|
+| **MAYOR** (X.0.0) | Cambio incompatible: esquema de BD que rompe datos existentes sin migración, formato de `multipoint.conf` o de respaldos/CSV incompatible, API `/api/*` que rompe clientes, requisitos nuevos obligatorios, funciones o campos eliminados | quitar una columna de la BD, cambiar el JSON de `/api/tickets`, dejar de aceptar el CSV anterior |
+| **MENOR** (x.Y.0) | Funcionalidad nueva compatible: pantallas, campos, reportes, atajos, datos semilla, mejoras del verificador, cambios visuales con función nueva | alta rápida de cliente (2.1.0), `seed.json`, modal "Acerca de" |
+| **PARCHE** (x.y.Z) | Correcciones y ajustes compatibles: errores, textos, estilos, rendimiento, seguridad sin cambio de contrato | centrar un enlace, corregir un cálculo, arreglar un toast, actualizar la guía |
+
+- **Quién decide**: el agente elige el incremento según la tabla en cada cambio y lo aplica sin que el usuario lo indique. Si el usuario pide una versión concreta, se usa **exactamente ese valor**.
+- Un cambio que mezcla niveles toma el **mayor** de ellos.
+- Los cambios solo de documentación (`AGENTS.md`, `MEMORY.md`, `README.md`, guía) no requieren compilar ni publicar; si se publican junto a otros cambios, no alteran el incremento decidido.
+- Al subir versión se actualizan todas las etiquetas listadas en Convenciones y el tag del release es `vX.Y.Z` (más `stable-X.Y.Z` y `vX.Y.Z-estable` al publicar como estable).
+
 ## Convenciones
 - Dinero: DECIMAL(12,2) en BD, `round2()` en JS. Fechas: epoch ms (BIGINT).
 - Sin frameworks JS ni bundlers; sin dependencias innecesarias en Rust.

@@ -253,3 +253,18 @@ Estado declarado **última versión estable** por el usuario. Para revertir:
   `a61cbf0`): release "MultiPointFull v2.1.0" con 7 assets (exes servidor/escritorio, NSIS, MSI,
   `setup-db.ps1`, `req-check.ps1` y guia PDF); GitHub la marca como *latest*. GitHub Pages sirve
   `APP_VERSION = '2.1.0'`, `seed.json` (10 productos) y el codigo del alta rapida de clientes.
+
+- 2026-12-10: **estandar de versionado SemVer documentado en `AGENTS.md`** (seccion "Versionado (SemVer)"):
+  - Formato **MAYOR.MENOR.PARCHE** (major/minor/patch); linea base la ultima version publicada
+    (**2.1.0**) y cada numero se incrementa de uno en uno, sin reutilizar versiones publicadas.
+  - Decision en este proyecto: **MAYOR** = ruptura (esquema de BD sin migracion, formato de
+    `multipoint.conf`/respaldos/CSV incompatible, API `/api/*` rota, requisitos nuevos obligatorios,
+    funciones o campos eliminados); **MENOR** = funcionalidad nueva compatible (pantallas, campos,
+    reportes, atajos, datos semilla, verificador, cambios visuales con funcion nueva); **PARCHE** =
+    correcciones y ajustes compatibles (errores, textos, estilos, rendimiento).
+  - **El agente decide el incremento** segun la tabla en cada cambio; si el usuario pide una version
+    concreta se usa **exactamente ese valor**. Un cambio mixto toma el nivel mayor.
+  - Los cambios solo de documentacion (`AGENTS.md`, `MEMORY.md`, `README.md`, guia) no exigen
+    compilar ni publicar; si se publican con otros cambios no alteran el incremento.
+  - Al subir version se actualizan `APP_VERSION`, los tres `Cargo.toml`, `tauri.conf.json`, README,
+    guia PDF y el banner de `req-check.ps1`; tags `vX.Y.Z` (+ `stable-X.Y.Z`, `vX.Y.Z-estable`).
