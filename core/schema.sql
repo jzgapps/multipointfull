@@ -54,6 +54,7 @@ CREATE TABLE IF NOT EXISTS inventory_movements (
 
 CREATE TABLE IF NOT EXISTS registers (
   id INT AUTO_INCREMENT PRIMARY KEY,
+  name VARCHAR(64) NOT NULL DEFAULT 'Caja 1',
   opened_at BIGINT NOT NULL DEFAULT 0,
   closed_at BIGINT NULL,
   status VARCHAR(16) NOT NULL DEFAULT 'abierto',

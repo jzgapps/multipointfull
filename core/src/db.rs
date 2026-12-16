@@ -106,6 +106,10 @@ async fn migrate_co(pool: &MySqlPool) -> Result<(), sqlx::Error> {
             .fetch_optional(pool)
             .await?;
     if done.is_some() {
+        // migración incremental: nombre de caja (v2.5.0)
+        let _ = sqlx::query("ALTER TABLE registers ADD COLUMN name VARCHAR(64) NOT NULL DEFAULT 'Caja 1'")
+            .execute(pool)
+            .await;
         return Ok(());
     }
     // errores ignorados: la columna puede no existir en una BD ya migrada

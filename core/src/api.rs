@@ -127,7 +127,7 @@ fn spec(res: &str) -> Option<ResSpec> {
         "departments" => ResSpec { table: "departments", cols: &["name", "sort"], date_col: None, fk: None },
         "products" => ResSpec { table: "products", cols: &["sku", "name", "department_id", "barcode", "cost", "price", "tax_pct", "stock", "unit", "min_stock", "active"], date_col: None, fk: None },
         "inventory_movements" => ResSpec { table: "inventory_movements", cols: MOV_COLS, date_col: Some("created_at"), fk: Some("product_id") },
-        "registers" => ResSpec { table: "registers", cols: &["opened_at", "closed_at", "status", "opening_amount", "expected_cash", "counted_cash", "user_id", "notes"], date_col: Some("opened_at"), fk: None },
+        "registers" => ResSpec { table: "registers", cols: &["name", "opened_at", "closed_at", "status", "opening_amount", "expected_cash", "counted_cash", "user_id", "notes"], date_col: Some("opened_at"), fk: None },
         "tickets" => ResSpec { table: "tickets", cols: TICKET_COLS, date_col: Some("opened_at"), fk: None },
         "ticket_lines" => ResSpec { table: "ticket_lines", cols: LINE_COLS, date_col: None, fk: Some("ticket_id") },
         "customers" => ResSpec { table: "customers", cols: &["name", "nit", "phone", "email", "address", "credit_limit", "created_at"], date_col: Some("created_at"), fk: None },
@@ -294,6 +294,10 @@ pub fn router(st: AppState) -> Router {
         .route("/api/auth/me", get(me))
         .route("/api/config", get(get_config).put(put_config))
         .route("/api/reports/sales", get(report_sales))
+        .route("/api/registers/current", get(register_current))
+        .route("/api/registers/open", post(register_open))
+        .route("/api/registers/close", post(register_close))
+        .route("/api/registers/summary", get(register_summary))
         .route("/api/scale", get(scale_read))
         .route("/api/ports", get(list_ports))
         .route("/api/print", post(print_escpos))
@@ -770,6 +774,117 @@ async fn report_sales(
         }
     }
     Ok(Json(json!({ "tickets": out })))
+}
+
+// ---------------------------------------------------------------- caja (apertura/cierre)
+async fn register_current(
+    State(st): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Json<Value>, ApiError> {
+    let _ = auth(&st, &headers).await?;
+    let pool = pool(&st)?;
+    let row = sqlx::query("SELECT * FROM registers WHERE status='abierto' ORDER BY id DESC LIMIT 1")
+        .fetch_optional(&pool)
+        .await?;
+    Ok(Json(match row { Some(r) => row_to_json(&r), None => Value::Null }))
+}
+
+async fn register_open(
+    State(st): State<AppState>,
+    headers: HeaderMap,
+    Json(body): Json<Value>,
+) -> Result<Json<Value>, ApiError> {
+    let user = auth(&st, &headers).await?;
+    let pool = pool(&st)?;
+    let existing = sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM registers WHERE status='abierto'")
+        .fetch_one(&pool).await.unwrap_or(0);
+    if existing > 0 {
+        return Err(ApiError::bad("ya hay una caja abierta"));
+    }
+    let amount = body.get("opening_amount").and_then(|v| v.as_f64()).unwrap_or(0.0);
+    let name = body.get("name").and_then(|v| v.as_str()).unwrap_or("Caja 1");
+    let mut obj = Map::new();
+    obj.insert("name".into(), json!(name));
+    obj.insert("opened_at".into(), json!(now_ms()));
+    obj.insert("status".into(), json!("abierto"));
+    obj.insert("opening_amount".into(), json!(amount));
+    obj.insert("user_id".into(), user["id"].clone());
+    obj.insert("notes".into(), json!(""));
+    let id = insert_obj(&pool, "registers", spec("registers").unwrap().cols, &obj).await?;
+    obj.insert("id".into(), json!(id));
+    Ok(Json(Value::Object(obj)))
+}
+
+async fn register_summary_for(pool: &MySqlPool, reg_id: i64, opening_amount: f64) -> Result<Value, ApiError> {
+    let rows = sqlx::query("SELECT payment_method, total, paid FROM tickets WHERE register_id = ? AND status='cerrado'")
+        .bind(reg_id)
+        .fetch_all(pool)
+        .await?;
+    let mut efectivo_t = 0.0f64; let mut tarjeta = 0.0; let mut otro = 0.0; let mut credito = 0.0; let mut abonos_cred = 0.0; let mut n = 0i64;
+    for r in &rows {
+        let m = r.try_get::<String,_>("payment_method").unwrap_or_default();
+        let total = r.try_get::<f64,_>("total").unwrap_or(0.0);
+        let paid = r.try_get::<f64,_>("paid").unwrap_or(0.0);
+        n += 1;
+        match m.as_str() {
+            "efectivo" => efectivo_t += total,
+            "tarjeta" => tarjeta += total,
+            "credito" => { credito += total; abonos_cred += paid; }
+            _ => otro += total,
+        }
+    }
+    let efectivo = ((efectivo_t + abonos_cred) * 100.0).round() / 100.0;
+    let ventas_dia = ((efectivo_t + tarjeta + otro + credito) * 100.0).round() / 100.0;
+    let expected = ((opening_amount + efectivo) * 100.0).round() / 100.0;
+    Ok(json!({ "tickets": n, "efectivo_tickets": efectivo_t, "tarjeta": tarjeta, "otro": otro, "credito": credito, "abonos_credito": abonos_cred, "ventas_dia": ventas_dia, "efectivo_en_caja": efectivo, "expected_cash": expected }))
+}
+
+async fn register_summary(
+    State(st): State<AppState>,
+    headers: HeaderMap,
+    Query(q): Query<HashMap<String, String>>,
+) -> Result<Json<Value>, ApiError> {
+    let _ = auth(&st, &headers).await?;
+    let pool = pool(&st)?;
+    let id: i64 = q.get("id").and_then(|v| v.parse().ok()).unwrap_or(0);
+    let row = sqlx::query("SELECT * FROM registers WHERE id = ?").bind(id).fetch_optional(&pool).await?
+        .ok_or_else(|| ApiError::nf("caja no encontrada"))?;
+    let reg = row_to_json(&row);
+    let opening = reg["opening_amount"].as_f64().unwrap_or(0.0);
+    let summary = register_summary_for(&pool, id, opening).await?;
+    Ok(Json(json!({ "register": reg, "summary": summary })))
+}
+
+async fn register_close(
+    State(st): State<AppState>,
+    headers: HeaderMap,
+    Json(body): Json<Value>,
+) -> Result<Json<Value>, ApiError> {
+    let _ = auth(&st, &headers).await?;
+    let pool = pool(&st)?;
+    let id = body.get("id").and_then(|v| v.as_i64()).unwrap_or(0);
+    let counted = body.get("counted_cash").and_then(|v| v.as_f64()).unwrap_or(0.0);
+    let notes = body.get("notes").and_then(|v| v.as_str()).unwrap_or("");
+    let row = sqlx::query("SELECT * FROM registers WHERE id = ?").bind(id).fetch_optional(&pool).await?
+        .ok_or_else(|| ApiError::nf("caja no encontrada"))?;
+    let reg = row_to_json(&row);
+    if reg["status"].as_str().unwrap_or("") != "abierto" {
+        return Err(ApiError::bad("la caja ya está cerrada"));
+    }
+    let opening = reg["opening_amount"].as_f64().unwrap_or(0.0);
+    let summary = register_summary_for(&pool, id, opening).await?;
+    let expected = summary["expected_cash"].as_f64().unwrap_or(0.0);
+    let closed_at = now_ms();
+    sqlx::query("UPDATE registers SET status='cerrado', closed_at=?, expected_cash=?, counted_cash=?, notes=? WHERE id=?")
+        .bind(closed_at).bind(expected).bind(counted).bind(notes).bind(id)
+        .execute(&pool).await?;
+    let mut out = reg.as_object().cloned().unwrap_or_default();
+    out.insert("status".into(), json!("cerrado"));
+    out.insert("closed_at".into(), json!(closed_at));
+    out.insert("expected_cash".into(), json!(expected));
+    out.insert("counted_cash".into(), json!(counted));
+    out.insert("notes".into(), json!(notes));
+    Ok(Json(json!({ "register": Value::Object(out), "summary": summary })))
 }
 
 // ---------------------------------------------------------------- config
