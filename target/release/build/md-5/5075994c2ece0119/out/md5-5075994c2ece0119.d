@@ -1,0 +1,10 @@
+D:\Info Usuarios\SENA\Desktop\Apps REA\MultiPointFull\target\release\build\md-5/5075994c2ece0119\out\md5-5075994c2ece0119.d: C:\Users\Formacion\ SENA\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\md-5-0.10.6\src\lib.rs C:\Users\Formacion\ SENA\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\md-5-0.10.6\src\compress.rs C:\Users\Formacion\ SENA\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\md-5-0.10.6\src\consts.rs C:\Users\Formacion\ SENA\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\md-5-0.10.6\src\compress\soft.rs
+
+D:\Info Usuarios\SENA\Desktop\Apps REA\MultiPointFull\target\release\build\md-5/5075994c2ece0119\out\libmd5-5075994c2ece0119.rlib: C:\Users\Formacion\ SENA\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\md-5-0.10.6\src\lib.rs C:\Users\Formacion\ SENA\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\md-5-0.10.6\src\compress.rs C:\Users\Formacion\ SENA\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\md-5-0.10.6\src\consts.rs C:\Users\Formacion\ SENA\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\md-5-0.10.6\src\compress\soft.rs
+
+D:\Info Usuarios\SENA\Desktop\Apps REA\MultiPointFull\target\release\build\md-5/5075994c2ece0119\out\libmd5-5075994c2ece0119.rmeta: C:\Users\Formacion\ SENA\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\md-5-0.10.6\src\lib.rs C:\Users\Formacion\ SENA\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\md-5-0.10.6\src\compress.rs C:\Users\Formacion\ SENA\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\md-5-0.10.6\src\consts.rs C:\Users\Formacion\ SENA\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\md-5-0.10.6\src\compress\soft.rs
+
+C:\Users\Formacion\ SENA\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\md-5-0.10.6\src\lib.rs:
+C:\Users\Formacion\ SENA\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\md-5-0.10.6\src\compress.rs:
+C:\Users\Formacion\ SENA\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\md-5-0.10.6\src\consts.rs:
+C:\Users\Formacion\ SENA\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\md-5-0.10.6\src\compress\soft.rs:

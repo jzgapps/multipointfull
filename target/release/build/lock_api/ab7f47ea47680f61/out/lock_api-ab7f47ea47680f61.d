@@ -1,0 +1,10 @@
+D:\Info Usuarios\SENA\Desktop\Apps REA\MultiPointFull\target\release\build\lock_api/ab7f47ea47680f61\out\lock_api-ab7f47ea47680f61.d: C:\Users\Formacion\ SENA\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\lock_api-0.4.14\src\lib.rs C:\Users\Formacion\ SENA\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\lock_api-0.4.14\src\mutex.rs C:\Users\Formacion\ SENA\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\lock_api-0.4.14\src\remutex.rs C:\Users\Formacion\ SENA\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\lock_api-0.4.14\src\rwlock.rs
+
+D:\Info Usuarios\SENA\Desktop\Apps REA\MultiPointFull\target\release\build\lock_api/ab7f47ea47680f61\out\liblock_api-ab7f47ea47680f61.rlib: C:\Users\Formacion\ SENA\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\lock_api-0.4.14\src\lib.rs C:\Users\Formacion\ SENA\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\lock_api-0.4.14\src\mutex.rs C:\Users\Formacion\ SENA\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\lock_api-0.4.14\src\remutex.rs C:\Users\Formacion\ SENA\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\lock_api-0.4.14\src\rwlock.rs
+
+D:\Info Usuarios\SENA\Desktop\Apps REA\MultiPointFull\target\release\build\lock_api/ab7f47ea47680f61\out\liblock_api-ab7f47ea47680f61.rmeta: C:\Users\Formacion\ SENA\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\lock_api-0.4.14\src\lib.rs C:\Users\Formacion\ SENA\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\lock_api-0.4.14\src\mutex.rs C:\Users\Formacion\ SENA\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\lock_api-0.4.14\src\remutex.rs C:\Users\Formacion\ SENA\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\lock_api-0.4.14\src\rwlock.rs
+
+C:\Users\Formacion\ SENA\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\lock_api-0.4.14\src\lib.rs:
+C:\Users\Formacion\ SENA\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\lock_api-0.4.14\src\mutex.rs:
+C:\Users\Formacion\ SENA\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\lock_api-0.4.14\src\remutex.rs:
+C:\Users\Formacion\ SENA\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\lock_api-0.4.14\src\rwlock.rs:

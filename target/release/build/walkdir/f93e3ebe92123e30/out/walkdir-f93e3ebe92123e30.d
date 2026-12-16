@@ -1,0 +1,10 @@
+D:\Info Usuarios\SENA\Desktop\Apps REA\MultiPointFull\target\release\build\walkdir/f93e3ebe92123e30\out\walkdir-f93e3ebe92123e30.d: C:\Users\Formacion\ SENA\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\walkdir-2.5.1\src\lib.rs C:\Users\Formacion\ SENA\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\walkdir-2.5.1\src\dent.rs C:\Users\Formacion\ SENA\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\walkdir-2.5.1\src\error.rs C:\Users\Formacion\ SENA\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\walkdir-2.5.1\src\util.rs
+
+D:\Info Usuarios\SENA\Desktop\Apps REA\MultiPointFull\target\release\build\walkdir/f93e3ebe92123e30\out\libwalkdir-f93e3ebe92123e30.rlib: C:\Users\Formacion\ SENA\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\walkdir-2.5.1\src\lib.rs C:\Users\Formacion\ SENA\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\walkdir-2.5.1\src\dent.rs C:\Users\Formacion\ SENA\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\walkdir-2.5.1\src\error.rs C:\Users\Formacion\ SENA\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\walkdir-2.5.1\src\util.rs
+
+D:\Info Usuarios\SENA\Desktop\Apps REA\MultiPointFull\target\release\build\walkdir/f93e3ebe92123e30\out\libwalkdir-f93e3ebe92123e30.rmeta: C:\Users\Formacion\ SENA\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\walkdir-2.5.1\src\lib.rs C:\Users\Formacion\ SENA\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\walkdir-2.5.1\src\dent.rs C:\Users\Formacion\ SENA\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\walkdir-2.5.1\src\error.rs C:\Users\Formacion\ SENA\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\walkdir-2.5.1\src\util.rs
+
+C:\Users\Formacion\ SENA\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\walkdir-2.5.1\src\lib.rs:
+C:\Users\Formacion\ SENA\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\walkdir-2.5.1\src\dent.rs:
+C:\Users\Formacion\ SENA\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\walkdir-2.5.1\src\error.rs:
+C:\Users\Formacion\ SENA\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\walkdir-2.5.1\src\util.rs:

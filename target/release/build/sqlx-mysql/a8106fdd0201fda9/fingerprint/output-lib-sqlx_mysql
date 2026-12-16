@@ -1,0 +1,1 @@
+{"$message_type":"unused_extern","lint_level":"force-warn","unused_extern_names":["atoi","base64","crc","dotenvy","futures_channel","futures_io","hex","hkdf","hmac","itoa","md5","memchr","once_cell","smallvec","stringprep","whoami"]}

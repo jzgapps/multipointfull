@@ -1,0 +1,2 @@
+cargo:rustc-link-search=native=D:\Info Usuarios\SENA\Desktop\Apps REA\MultiPointFull\target\release\build\webview2-com-sys/b0fb9945b13806c2\out\x64
+cargo:rustc-link-lib=advapi32

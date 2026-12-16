@@ -1,0 +1,8 @@
+D:\Info Usuarios\SENA\Desktop\Apps REA\MultiPointFull\target\release\build\serde_with_macros/837db38e9d1c1e98\out\serde_with_macros-837db38e9d1c1e98.d: C:\Users\Formacion\ SENA\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\serde_with_macros-3.25.0\src\lib.rs C:\Users\Formacion\ SENA\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\serde_with_macros-3.25.0\src\apply.rs C:\Users\Formacion\ SENA\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\serde_with_macros-3.25.0\src\lazy_bool.rs C:\Users\Formacion\ SENA\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\serde_with_macros-3.25.0\src\utils.rs
+
+D:\Info Usuarios\SENA\Desktop\Apps REA\MultiPointFull\target\release\build\serde_with_macros/837db38e9d1c1e98\out\serde_with_macros-837db38e9d1c1e98.dll: C:\Users\Formacion\ SENA\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\serde_with_macros-3.25.0\src\lib.rs C:\Users\Formacion\ SENA\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\serde_with_macros-3.25.0\src\apply.rs C:\Users\Formacion\ SENA\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\serde_with_macros-3.25.0\src\lazy_bool.rs C:\Users\Formacion\ SENA\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\serde_with_macros-3.25.0\src\utils.rs
+
+C:\Users\Formacion\ SENA\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\serde_with_macros-3.25.0\src\lib.rs:
+C:\Users\Formacion\ SENA\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\serde_with_macros-3.25.0\src\apply.rs:
+C:\Users\Formacion\ SENA\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\serde_with_macros-3.25.0\src\lazy_bool.rs:
+C:\Users\Formacion\ SENA\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\serde_with_macros-3.25.0\src\utils.rs:

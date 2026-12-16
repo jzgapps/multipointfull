@@ -1,0 +1,6 @@
+cargo:rerun-if-changed=../../index.html
+cargo:rerun-if-changed=../../styles.css
+cargo:rerun-if-changed=../../app.js
+cargo:rerun-if-changed=../../seed.json
+cargo:rerun-if-changed=../../setup/req-check.ps1
+cargo:rerun-if-changed=../../scripts/setup-db.ps1

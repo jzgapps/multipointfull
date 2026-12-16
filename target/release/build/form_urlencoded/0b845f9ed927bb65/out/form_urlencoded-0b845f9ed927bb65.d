@@ -1,0 +1,7 @@
+D:\Info Usuarios\SENA\Desktop\Apps REA\MultiPointFull\target\release\build\form_urlencoded/0b845f9ed927bb65\out\form_urlencoded-0b845f9ed927bb65.d: C:\Users\Formacion\ SENA\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\form_urlencoded-1.2.3\src\lib.rs
+
+D:\Info Usuarios\SENA\Desktop\Apps REA\MultiPointFull\target\release\build\form_urlencoded/0b845f9ed927bb65\out\libform_urlencoded-0b845f9ed927bb65.rlib: C:\Users\Formacion\ SENA\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\form_urlencoded-1.2.3\src\lib.rs
+
+D:\Info Usuarios\SENA\Desktop\Apps REA\MultiPointFull\target\release\build\form_urlencoded/0b845f9ed927bb65\out\libform_urlencoded-0b845f9ed927bb65.rmeta: C:\Users\Formacion\ SENA\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\form_urlencoded-1.2.3\src\lib.rs
+
+C:\Users\Formacion\ SENA\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\form_urlencoded-1.2.3\src\lib.rs:

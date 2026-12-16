@@ -227,11 +227,69 @@ fn user_password_hash(obj: &Map<String, Value>) -> Result<Option<String>, ApiErr
     }
 }
 
+// ---------------------------------------------------------------- rate limiter simple (login: 5 req/min por IP)
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
+
+#[derive(Clone, Default)]
+struct RateLimiter {
+    inner: Arc<Mutex<HashMap<String, Vec<Instant>>>>,
+}
+
+impl RateLimiter {
+    fn new() -> Self {
+        Self::default()
+    }
+
+    fn check_key(&self, key: &str) -> Result<(), Duration> {
+        let mut map = self.inner.lock().unwrap();
+        let now = Instant::now();
+        let window = Duration::from_secs(60);
+        let limit = 5;
+
+        let entries = map.entry(key.to_string()).or_default();
+        // Limpiar entradas antiguas
+        entries.retain(|&t| now.duration_since(t) < window);
+
+        if entries.len() >= limit {
+            // Calcular cuánto esperar hasta que la entrada más antigua expire
+            let oldest = entries.first().copied().unwrap_or(now);
+            let wait = window.saturating_sub(now.duration_since(oldest));
+            return Err(wait);
+        }
+
+        entries.push(now);
+        Ok(())
+    }
+}
+
+lazy_static::lazy_static! {
+    static ref LOGIN_LIMITER: RateLimiter = RateLimiter::new();
+}
+
+async fn login_rate_limited(State(st): State<AppState>, headers: HeaderMap, Json(body): Json<Value>) -> Result<Json<Value>, ApiError> {
+    // Extraer IP del header x-forwarded-for o usar fallback
+    let ip = headers
+        .get("x-forwarded-for")
+        .and_then(|v| v.to_str().ok())
+        .and_then(|s| s.split(',').next())
+        .map(|s| s.trim().to_string())
+        .unwrap_or_else(|| "unknown".to_string());
+
+    if let Err(wait) = LOGIN_LIMITER.check_key(&ip) {
+        return Err(ApiError::new(
+            StatusCode::TOO_MANY_REQUESTS,
+            format!("demasiados intentos; reintente en {:.0}s", wait.as_secs_f64())
+        ));
+    }
+    login(State(st), Json(body)).await
+}
+
 // ---------------------------------------------------------------- rutas
 pub fn router(st: AppState) -> Router {
     Router::new()
         .route("/api/health", get(health))
-        .route("/api/auth/login", post(login))
+        .route("/api/auth/login", post(login_rate_limited))
         .route("/api/auth/logout", post(logout))
         .route("/api/auth/me", get(me))
         .route("/api/config", get(get_config).put(put_config))

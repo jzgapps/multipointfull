@@ -1,0 +1,9 @@
+D:\Info Usuarios\SENA\Desktop\Apps REA\MultiPointFull\target\release\build\window-vibrancy/3a8d4a0fefcc15a5\out\window_vibrancy-3a8d4a0fefcc15a5.d: C:\Users\Formacion\ SENA\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\window-vibrancy-0.8.1\src\lib.rs C:\Users\Formacion\ SENA\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\window-vibrancy-0.8.1\src\macos\mod.rs C:\Users\Formacion\ SENA\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\window-vibrancy-0.8.1\src\windows.rs
+
+D:\Info Usuarios\SENA\Desktop\Apps REA\MultiPointFull\target\release\build\window-vibrancy/3a8d4a0fefcc15a5\out\libwindow_vibrancy-3a8d4a0fefcc15a5.rlib: C:\Users\Formacion\ SENA\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\window-vibrancy-0.8.1\src\lib.rs C:\Users\Formacion\ SENA\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\window-vibrancy-0.8.1\src\macos\mod.rs C:\Users\Formacion\ SENA\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\window-vibrancy-0.8.1\src\windows.rs
+
+D:\Info Usuarios\SENA\Desktop\Apps REA\MultiPointFull\target\release\build\window-vibrancy/3a8d4a0fefcc15a5\out\libwindow_vibrancy-3a8d4a0fefcc15a5.rmeta: C:\Users\Formacion\ SENA\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\window-vibrancy-0.8.1\src\lib.rs C:\Users\Formacion\ SENA\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\window-vibrancy-0.8.1\src\macos\mod.rs C:\Users\Formacion\ SENA\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\window-vibrancy-0.8.1\src\windows.rs
+
+C:\Users\Formacion\ SENA\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\window-vibrancy-0.8.1\src\lib.rs:
+C:\Users\Formacion\ SENA\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\window-vibrancy-0.8.1\src\macos\mod.rs:
+C:\Users\Formacion\ SENA\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\window-vibrancy-0.8.1\src\windows.rs:

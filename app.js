@@ -10,7 +10,7 @@ const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
 const round2 = (n) => Math.round((Number(n) + Number.EPSILON) * 100) / 100;
-const APP_VERSION = '2.3.0';
+const APP_VERSION = '2.4.0';
 const now = () => Date.now();
 const money = (n) => (S.config.currency || '$') + round2(n || 0).toLocaleString('es-CO', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const fmtDT = (ms) => (ms ? new Date(Number(ms)).toLocaleString('es-CO', { dateStyle: 'short', timeStyle: 'short' }) : '—');
@@ -48,17 +48,54 @@ const TITLES = {
 const RES = ['users', 'departments', 'products', 'inventory_movements', 'registers', 'tickets',
   'customers', 'customer_payments', 'suppliers', 'purchases', 'purchase_lines', 'invoices'];
 
-/* ---------------- hash de contraseñas (modo local) ---------------- */
+/* ---------------- hash de contraseñas (modo local) - Argon2id ---------------- */
+let argon2Module = null;
+async function loadArgon2() {
+  if (argon2Module) return argon2Module;
+  // Cargar argon2-browser desde CDN (ESM)
+  const { default: Argon2 } = await import('https://cdn.jsdelivr.net/npm/argon2-browser@1.15.3/+esm');
+  argon2Module = Argon2;
+  return argon2Module;
+}
+
 async function hashPass(salt, pass) {
   try {
-    const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(salt + ':' + pass));
-    return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
+    const Argon2 = await loadArgon2();
+    // Argon2id: salt + pass, tiempo=3 iteraciones, memoria=65536 KiB (64 MiB), paralelismo=4
+    const hash = await Argon2.hash({
+      pass,
+      salt,
+      type: Argon2.ArgonType.Argon2id,
+      time: 3,
+      mem: 65536,
+      parallelism: 4,
+      hashLen: 32,
+      outputType: Argon2.OutputType.Encoded  // string $argon2id$v=19$...
+    });
+    return hash.encoded;
   } catch (e) {
-    // shortcut: sin crypto.subtle (contexto no seguro) se usa djb2 débil; solo afecta modo local
-    let h = 5381;
-    for (const c of salt + ':' + pass) h = ((h << 5) + h + c.charCodeAt(0)) >>> 0;
-    return 'd' + h.toString(16);
+    console.warn('[hashPass] Argon2 falló, fallback SHA-256:', e);
+    // Fallback a SHA-256 (mismo comportamiento previo)
+    try {
+      const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(salt + ':' + pass));
+      return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
+    } catch (e2) {
+      let h = 5381;
+      for (const c of salt + ':' + pass) h = ((h << 5) + h + c.charCodeAt(0)) >>> 0;
+      return 'd' + h.toString(16);
+    }
   }
+}
+
+// Para verificar un hash existente (argon2 o sha256)
+async function verifyPass(storedHash, salt, pass) {
+  if (storedHash.startsWith('$argon2')) {
+    const Argon2 = await loadArgon2();
+    return Argon2.verify({ encoded: storedHash, pass });
+  }
+  // SHA-256 legacy
+  const h = await hashPass(salt, pass);
+  return h === storedHash;
 }
 
 /* ================================================================
@@ -121,8 +158,8 @@ const Store = {
       toast('Contraseña importada del servidor: cámbiela en Usuarios');
       return u;
     }
-    const h = await hashPass(u.salt, password);
-    if (h !== u.password_hash) throw new Error('usuario o contraseña incorrectos');
+    const ok = await verifyPass(u.password_hash, u.salt, password);
+    if (!ok) throw new Error('usuario o contraseña incorrectos');
     this.token = 'u:' + u.id; this.user = u;
     localStorage.setItem('mp.token', this.token);
     return u;

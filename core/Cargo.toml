@@ -1,6 +1,6 @@
 [package]
 name = "multipoint-core"
-version = "2.3.0"
+version = "2.4.0"
 edition = "2021"
 description = "MultiPointFull - núcleo compartido (API Axum + BD MySQL/MariaDB + respaldos)"
 
@@ -13,3 +13,4 @@ sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio",
 bcrypt = "0.19"
 rand = "0.8"
 serialport = "4"
+lazy_static = "1.4"
