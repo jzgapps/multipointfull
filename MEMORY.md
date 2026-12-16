@@ -297,4 +297,10 @@ Estado declarado **última versión estable** por el usuario. Para revertir:
   - **Compatibilidad**: hashes bcrypt (`$2*`) importados del servidor se aceptan en modo local con aviso "cámbiela en Usuarios"; hashes SHA-256 legacy siguen funcionando.
   - **Version**: 2.4.0 en `APP_VERSION` (app.js), `version` en `core/Cargo.toml`, `server/Cargo.toml`, `desktop/Cargo.toml`, `desktop/tauri.conf.json`, README (version) y banner de `setup/req-check.ps1`.
   - **Compilado**: `multipoint-server.exe` (4.36 MB) y `multipoint-desktop.exe` (12.4 MB, NSIS + MSI) a FileVersion 2.4.0.
-  - **Pendiente**: push a `main` (despliega GH Pages automáticamente), release v2.4.0 en GitHub con assets (server.exe, desktop NSIS+MSI, setup-db.ps1, req-check.ps1, guía PDF), tags `v2.4.0`, `stable-2.4.0`, `v2.4.0-estable`.
+  - **Publicado**: push a `main`, release v2.4.0, tags `v2.4.0`, `stable-2.4.0`, `v2.4.0-estable`.
+
+- 2026-12-15: **v2.4.1 - patch: regeneración de instaladores con versión correcta (incremento PARCHE desde 2.4.0)**:
+  - **Corrección**: los instaladores MSI/NSIS generados por Tauri ahora llevan `2.4.1` en el nombre de archivo (antes `2.3.0` por no re-ejecutar `post_build_installer.ps1`).
+  - **Version**: 2.4.1 en `APP_VERSION` (app.js), `version` en `core/Cargo.toml`, `server/Cargo.toml`, `desktop/Cargo.toml`, `desktop/tauri.conf.json`, README (version) y banner de `setup/req-check.ps1`.
+  - **Compilado**: `multipoint-server.exe`, `multipoint-desktop.exe`, `MultiPoint_2.4.1_x64_en-US.msi`, `MultiPoint_2.4.1_x64-setup.exe` a FileVersion 2.4.1.
+  - **Pendiente**: push a `main`, release v2.4.1 en GitHub con assets actualizados, tags `v2.4.1`, `stable-2.4.1`, `v2.4.1-estable`.
