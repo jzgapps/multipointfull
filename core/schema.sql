@@ -62,6 +62,8 @@ CREATE TABLE IF NOT EXISTS registers (
   expected_cash DOUBLE NULL,
   counted_cash DOUBLE NULL,
   user_id INT NULL,
+  cashier_id INT NULL,
+  closed_by INT NULL,
   notes VARCHAR(191) NOT NULL DEFAULT ''
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 

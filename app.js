@@ -10,7 +10,7 @@ const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
 const round2 = (n) => Math.round((Number(n) + Number.EPSILON) * 100) / 100;
-const APP_VERSION = '2.5.0';
+const APP_VERSION = '2.6.0';
 const now = () => Date.now();
 const money = (n) => (S.config.currency || '$') + round2(n || 0).toLocaleString('es-CO', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const fmtDT = (ms) => (ms ? new Date(Number(ms)).toLocaleString('es-CO', { dateStyle: 'short', timeStyle: 'short' }) : '—');
@@ -196,11 +196,12 @@ const Store = {
     if (this.mode === 'server') return this.req('GET', 'api/registers/current');
     return getLColl('registers').find((r) => r.status === 'abierto') || null;
   },
-  async registerOpen(opening_amount, name) {
-    if (this.mode === 'server') return this.req('POST', 'api/registers/open', { opening_amount, name: name || 'Caja 1' });
+  async registerOpen(opening_amount, name, cashier_id) {
+    if (this.mode === 'server') return this.req('POST', 'api/registers/open', { opening_amount, name: name || 'Caja 1', cashier_id: cashier_id || null });
     const open = getLColl('registers').find((r) => r.status === 'abierto');
     if (open) throw new Error('ya hay una caja abierta');
-    return this.save('registers', { name: name || 'Caja 1', opened_at: now(), closed_at: null, status: 'abierto', opening_amount: Number(opening_amount || 0), expected_cash: null, counted_cash: null, user_id: (this.user && this.user.id) || null, notes: '' });
+    const cid = cashier_id || (this.user && this.user.id) || null;
+    return this.save('registers', { name: name || 'Caja 1', opened_at: now(), closed_at: null, status: 'abierto', opening_amount: Number(opening_amount || 0), expected_cash: null, counted_cash: null, user_id: (this.user && this.user.id) || null, cashier_id: cid, closed_by: null, notes: '' });
   },
   async registerSummary(id) {
     if (this.mode === 'server') return this.req('GET', `api/registers/summary?id=${id}`);
@@ -219,7 +220,7 @@ const Store = {
     if (this.mode === 'server') return this.req('POST', 'api/registers/close', { id, counted_cash, notes: notes || '' });
     const { register: reg, summary } = await this.registerSummary(id);
     if (reg.status !== 'abierto') throw new Error('la caja ya está cerrada');
-    const closed = { ...reg, status: 'cerrado', closed_at: now(), expected_cash: summary.expected_cash, counted_cash: Number(counted_cash || 0), notes: notes || '' };
+    const closed = { ...reg, status: 'cerrado', closed_at: now(), expected_cash: summary.expected_cash, counted_cash: Number(counted_cash || 0), notes: notes || '', closed_by: (this.user && this.user.id) || null };
     return { register: await this.put('registers', closed), summary };
   },
 
@@ -1047,10 +1048,18 @@ function afterPayModal(r) {
 }
 
 async function openRegisterModal() {
+  let cashiers = [];
+  try { cashiers = (await Store.list('users')).filter((u) => u.active); } catch (e) { /* sin permiso/lista: se usa el usuario actual */ }
+  const me = (Store.user && Store.user.id) || null;
+  const opts = cashiers.length
+    ? cashiers.map((u) => `<option value="${u.id}" ${Number(u.id)===Number(me)?'selected':''}>${esc(u.name || u.username)} (${esc(u.role)})</option>`).join('')
+    : `<option value="${me||''}">${esc((Store.user&&Store.user.name)||'Yo')}</option>`;
   const m = modal(`
     <h3>Abrir caja</h3>
     <label class="fl">Nombre de caja</label>
     <input id="reg-open-name" value="Caja 1" placeholder="Ej: Caja 1">
+    <label class="fl" style="margin-top:8px">Cajero</label>
+    <select id="reg-cashier">${opts}</select>
     <label class="fl" style="margin-top:8px">Fondo inicial (efectivo)</label>
     <input id="reg-open-amt" type="number" step="any" min="0" value="0" autofocus>
     <div class="modal-actions">
@@ -1061,7 +1070,8 @@ async function openRegisterModal() {
     $('#reg-cancel', m).onclick = () => { closeModal(); resolve(false); };
     $('#reg-ok', m).onclick = async () => {
       try {
-        const r = await Store.registerOpen(Number($('#reg-open-amt', m).value || 0), ($('#reg-open-name', m).value || '').trim() || 'Caja 1');
+        const cid = Number($('#reg-cashier', m).value || 0) || null;
+        const r = await Store.registerOpen(Number($('#reg-open-amt', m).value || 0), ($('#reg-open-name', m).value || '').trim() || 'Caja 1', cid);
         S.register = r;
         refreshRegisterChip();
         closeModal();
@@ -1696,24 +1706,34 @@ function supplierModal(s, onSave) {
 async function renderCaja() {
   await refreshRegisterChip();
   const regs = (await Store.list('registers')).sort((a, b) => b.id - a.id);
+  let users = [];
+  try { users = (await Store.list('users')).filter((u) => u.active); } catch (e) { users = []; }
+  const uname = (id) => { const u = users.find((x) => Number(x.id) === Number(id)); return u ? (u.name || u.username) : (id ? `#${id}` : '—'); };
   const today = await Store.reportSales(dayStart(), dayEnd());
   // local devuelve {ticket, lines} y servidor filas planas: normalizar
   const tickets = (today.tickets || []).map((x) => x.ticket || x);
 
   if (!S.register) {
+    const me = (Store.user && Store.user.id) || null;
+    const opts = users.length
+      ? users.map((u) => `<option value="${u.id}" ${Number(u.id)===Number(me)?'selected':''}>${esc(u.name || u.username)} (${esc(u.role)})</option>`).join('')
+      : `<option value="${me||''}">${esc((Store.user&&Store.user.name)||'Yo')}</option>`;
     $('#view').innerHTML = `
       <div class="card" style="max-width:460px">
         <h3 style="margin-bottom:10px">Abrir caja</h3>
         <label class="fl">Nombre de caja</label>
         <input id="cz-name" value="Caja 1" placeholder="Ej: Caja 1">
+        <label class="fl" style="margin-top:8px">Cajero asignado</label>
+        <select id="cz-cashier">${opts}</select>
         <label class="fl" style="margin-top:8px">Fondo inicial (efectivo)</label>
         <input id="cz-open" type="number" step="any" value="0">
         <button class="btn btn-primary btn-block" id="cz-open-btn" style="margin-top:12px">Abrir caja</button>
       </div>
-      <div class="card"><h3 style="margin-bottom:8px">Historial de cortes</h3>${registersTable(regs)}</div>`;
+      <div class="card"><h3 style="margin-bottom:8px">Historial de cortes</h3>${registersTable(regs, uname)}</div>`;
     $('#cz-open-btn').onclick = async () => {
       try {
-        await Store.registerOpen(Number($('#cz-open').value || 0), ($('#cz-name').value || '').trim() || 'Caja 1');
+        const cid = Number($('#cz-cashier').value || 0) || null;
+        await Store.registerOpen(Number($('#cz-open').value || 0), ($('#cz-name').value || '').trim() || 'Caja 1', cid);
         toast('Caja abierta');
         await refreshRegisterChip();
         renderCaja();
@@ -1739,7 +1759,7 @@ async function renderCaja() {
 
   $('#view').innerHTML = `
     <div class="grid4">
-      <div class="stat"><div class="k">Apertura (${esc(reg.name || 'Caja')})</div><div class="v">${money(reg.opening_amount)}</div><div class="muted">${fmtDT(reg.opened_at)}</div></div>
+      <div class="stat"><div class="k">Apertura (${esc(reg.name || 'Caja')})</div><div class="v">${money(reg.opening_amount)}</div><div class="muted">${fmtDT(reg.opened_at)} · cajero: ${esc(uname(reg.cashier_id || reg.user_id))}</div></div>
       <div class="stat"><div class="k">Tickets</div><div class="v">${summary ? summary.tickets : mine.length}</div><div class="muted">de esta caja</div></div>
       <div class="stat"><div class="k">Ventas del día</div><div class="v">${money(ventasDia)}</div>
         <div class="muted">ef. ${money(efectivoT)} · tc. ${money(tarjeta)} · otro ${money(otro)} · cr. ${money(credito)}</div></div>
@@ -1748,7 +1768,7 @@ async function renderCaja() {
     <div class="card row" style="margin-top:14px">
       <button class="btn btn-ok btn-lg" id="cz-close">Realizar corte de caja</button>
       <button class="btn" id="cz-reload">Actualizar</button>
-      <span class="muted">El corte compara el efectivo contado contra lo esperado.</span>
+      <span class="muted">El corte compara el efectivo contado contra lo esperado. Cierra: ${esc((Store.user&&Store.user.name)||'usuario actual')}.</span>
     </div>
     <div class="card"><h3 style="margin-bottom:8px">Ventas de hoy</h3>
       <div class="tbl-wrap"><table class="tbl">
@@ -1758,7 +1778,7 @@ async function renderCaja() {
           <td>${esc(t.payment_method)}</td><td class="num">${money(t.total)}</td></tr>`).join('')
           : '<tr><td colspan="5" class="muted">Sin ventas hoy</td></tr>'}</tbody></table></div>
     </div>
-    <div class="card"><h3 style="margin-bottom:8px">Historial de cortes</h3>${registersTable(regs)}</div>`;
+    <div class="card"><h3 style="margin-bottom:8px">Historial de cortes</h3>${registersTable(regs, uname)}</div>`;
 
   $('#cz-reload').onclick = renderCaja;
   $('#cz-close').onclick = async () => {
@@ -1794,16 +1814,19 @@ async function renderCaja() {
   };
 }
 
-function registersTable(regs) {
+function registersTable(regs, uname) {
+  const nameOf = uname || ((id) => (id ? `#${id}` : '—'));
   return `<div class="tbl-wrap"><table class="tbl">
-    <thead><tr><th>Caja</th><th>Apertura</th><th>Cierre</th><th class="num">Fondo</th><th class="num">Esperado</th><th class="num">Contado</th><th class="num">Diferencia</th></tr></thead>
+    <thead><tr><th>Caja</th><th>Cajero</th><th>Apertura</th><th>Cierre</th><th class="num">Fondo</th><th class="num">Esperado</th><th class="num">Contado</th><th class="num">Diferencia</th></tr></thead>
     <tbody>${regs.length ? regs.map((r) => {
       const diff = r.counted_cash != null && r.expected_cash != null ? round2(r.counted_cash - r.expected_cash) : null;
-      return `<tr><td>${esc(r.name || 'Caja')}</td><td>${fmtDT(r.opened_at)}</td><td>${r.closed_at ? fmtDT(r.closed_at) : '<span class="tag">abierto</span>'}</td>
+      const who = nameOf(r.cashier_id || r.user_id);
+      const closed = r.closed_at ? `${fmtDT(r.closed_at)}${r.closed_by ? ' · ' + esc(nameOf(r.closed_by)) : ''}` : '<span class="tag">abierto</span>';
+      return `<tr><td>${esc(r.name || 'Caja')}</td><td>${esc(who)}</td><td>${fmtDT(r.opened_at)}</td><td>${closed}</td>
         <td class="num">${money(r.opening_amount)}</td><td class="num">${r.expected_cash != null ? money(r.expected_cash) : '—'}</td>
         <td class="num">${r.counted_cash != null ? money(r.counted_cash) : '—'}</td>
         <td class="num ${diff === null ? '' : diff < 0 ? 'bad' : diff > 0 ? 'warn' : 'ok'}">${diff === null ? '—' : money(diff)}</td></tr>`;
-    }).join('') : '<tr><td colspan="7" class="muted">Sin cortes</td></tr>'}</tbody></table></div>`;
+    }).join('') : '<tr><td colspan="8" class="muted">Sin cortes</td></tr>'}</tbody></table></div>`;
 }
 
 /* ================================================================

@@ -127,7 +127,7 @@ fn spec(res: &str) -> Option<ResSpec> {
         "departments" => ResSpec { table: "departments", cols: &["name", "sort"], date_col: None, fk: None },
         "products" => ResSpec { table: "products", cols: &["sku", "name", "department_id", "barcode", "cost", "price", "tax_pct", "stock", "unit", "min_stock", "active"], date_col: None, fk: None },
         "inventory_movements" => ResSpec { table: "inventory_movements", cols: MOV_COLS, date_col: Some("created_at"), fk: Some("product_id") },
-        "registers" => ResSpec { table: "registers", cols: &["name", "opened_at", "closed_at", "status", "opening_amount", "expected_cash", "counted_cash", "user_id", "notes"], date_col: Some("opened_at"), fk: None },
+        "registers" => ResSpec { table: "registers", cols: &["name", "opened_at", "closed_at", "status", "opening_amount", "expected_cash", "counted_cash", "user_id", "cashier_id", "closed_by", "notes"], date_col: Some("opened_at"), fk: None },
         "tickets" => ResSpec { table: "tickets", cols: TICKET_COLS, date_col: Some("opened_at"), fk: None },
         "ticket_lines" => ResSpec { table: "ticket_lines", cols: LINE_COLS, date_col: None, fk: Some("ticket_id") },
         "customers" => ResSpec { table: "customers", cols: &["name", "nit", "phone", "email", "address", "credit_limit", "created_at"], date_col: Some("created_at"), fk: None },
@@ -803,12 +803,15 @@ async fn register_open(
     }
     let amount = body.get("opening_amount").and_then(|v| v.as_f64()).unwrap_or(0.0);
     let name = body.get("name").and_then(|v| v.as_str()).unwrap_or("Caja 1");
+    let cashier_id = body.get("cashier_id").and_then(|v| v.as_i64()).or_else(|| user["id"].as_i64());
     let mut obj = Map::new();
     obj.insert("name".into(), json!(name));
     obj.insert("opened_at".into(), json!(now_ms()));
     obj.insert("status".into(), json!("abierto"));
     obj.insert("opening_amount".into(), json!(amount));
     obj.insert("user_id".into(), user["id"].clone());
+    obj.insert("cashier_id".into(), json!(cashier_id));
+    obj.insert("closed_by".into(), Value::Null);
     obj.insert("notes".into(), json!(""));
     let id = insert_obj(&pool, "registers", spec("registers").unwrap().cols, &obj).await?;
     obj.insert("id".into(), json!(id));
@@ -860,7 +863,7 @@ async fn register_close(
     headers: HeaderMap,
     Json(body): Json<Value>,
 ) -> Result<Json<Value>, ApiError> {
-    let _ = auth(&st, &headers).await?;
+    let user = auth(&st, &headers).await?;
     let pool = pool(&st)?;
     let id = body.get("id").and_then(|v| v.as_i64()).unwrap_or(0);
     let counted = body.get("counted_cash").and_then(|v| v.as_f64()).unwrap_or(0.0);
@@ -875,8 +878,9 @@ async fn register_close(
     let summary = register_summary_for(&pool, id, opening).await?;
     let expected = summary["expected_cash"].as_f64().unwrap_or(0.0);
     let closed_at = now_ms();
-    sqlx::query("UPDATE registers SET status='cerrado', closed_at=?, expected_cash=?, counted_cash=?, notes=? WHERE id=?")
-        .bind(closed_at).bind(expected).bind(counted).bind(notes).bind(id)
+    let closed_by = user["id"].as_i64();
+    sqlx::query("UPDATE registers SET status='cerrado', closed_at=?, expected_cash=?, counted_cash=?, notes=?, closed_by=? WHERE id=?")
+        .bind(closed_at).bind(expected).bind(counted).bind(notes).bind(closed_by).bind(id)
         .execute(&pool).await?;
     let mut out = reg.as_object().cloned().unwrap_or_default();
     out.insert("status".into(), json!("cerrado"));
@@ -884,6 +888,7 @@ async fn register_close(
     out.insert("expected_cash".into(), json!(expected));
     out.insert("counted_cash".into(), json!(counted));
     out.insert("notes".into(), json!(notes));
+    out.insert("closed_by".into(), json!(closed_by));
     Ok(Json(json!({ "register": Value::Object(out), "summary": summary })))
 }
 

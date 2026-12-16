@@ -102,7 +102,7 @@ $dirClose
     $light = "C:\Users\Formacion SENA\AppData\Local\tauri\WixTools314\light.exe"
     $wxsDir = Split-Path $wxs -Parent
     $wxsobj = Join-Path $wxsDir "main.wxsobj"
-    $msiOut = Join-Path $wxsDir "MultiPoint_2.5.0_x64_en-US.msi"
+    $msiOut = Join-Path $wxsDir "MultiPoint_2.6.0_x64_en-US.msi"
 
     if ((Test-Path $candle) -and (Test-Path $light)) {
         $wxl = Join-Path $wxsDir "locale.wxl"
@@ -122,4 +122,5 @@ $dirClose
         Write-Warning "candle/light no encontrados"
     }
 }
+
 

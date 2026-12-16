@@ -110,6 +110,9 @@ async fn migrate_co(pool: &MySqlPool) -> Result<(), sqlx::Error> {
         let _ = sqlx::query("ALTER TABLE registers ADD COLUMN name VARCHAR(64) NOT NULL DEFAULT 'Caja 1'")
             .execute(pool)
             .await;
+        // migración incremental: cajero asignado/cierre (v2.6.0)
+        let _ = sqlx::query("ALTER TABLE registers ADD COLUMN cashier_id INT NULL").execute(pool).await;
+        let _ = sqlx::query("ALTER TABLE registers ADD COLUMN closed_by INT NULL").execute(pool).await;
         return Ok(());
     }
     // errores ignorados: la columna puede no existir en una BD ya migrada
