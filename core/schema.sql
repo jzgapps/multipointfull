@@ -101,6 +101,16 @@ CREATE TABLE IF NOT EXISTS ticket_lines (
   KEY idx_lines_ticket (ticket_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
+CREATE TABLE IF NOT EXISTS ticket_returns (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  ticket_id INT NOT NULL,
+  amount DOUBLE NOT NULL DEFAULT 0,
+  note VARCHAR(191) NOT NULL DEFAULT '',
+  user_id INT NULL,
+  created_at BIGINT NOT NULL,
+  KEY idx_returns_ticket (ticket_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
 CREATE TABLE IF NOT EXISTS customers (
   id INT AUTO_INCREMENT PRIMARY KEY,
   name VARCHAR(191) NOT NULL,

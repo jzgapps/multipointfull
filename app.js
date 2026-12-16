@@ -10,7 +10,7 @@ const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
 const round2 = (n) => Math.round((Number(n) + Number.EPSILON) * 100) / 100;
-const APP_VERSION = '2.6.0';
+const APP_VERSION = '2.7.0';
 const now = () => Date.now();
 const money = (n) => (S.config.currency || '$') + round2(n || 0).toLocaleString('es-CO', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const fmtDT = (ms) => (ms ? new Date(Number(ms)).toLocaleString('es-CO', { dateStyle: 'short', timeStyle: 'short' }) : '—');
@@ -46,7 +46,7 @@ const TITLES = {
   usuarios: 'Usuarios', config: 'Configuración',
 };
 const RES = ['users', 'departments', 'products', 'inventory_movements', 'registers', 'tickets',
-  'customers', 'customer_payments', 'suppliers', 'purchases', 'purchase_lines', 'invoices'];
+  'customers', 'customer_payments', 'ticket_returns', 'suppliers', 'purchases', 'purchase_lines', 'invoices'];
 
 /* ---------------- hash de contraseñas (modo local) - Argon2id ---------------- */
 let argon2Module = null;
@@ -271,6 +271,47 @@ const Store = {
     return { ticket: t, lines: t.lines || [] };
   },
 
+  /* devolución parcial: reduce partidas/totales, restaura stock y deja constancia */
+  async ticketReturn(id, items, note) {
+    const det = await this.ticketDetail(id);
+    const t = { ...det.ticket };
+    const lines = (det.lines || []).map((l) => ({ ...l }));
+    if (t.status !== 'cerrado') throw new Error('Solo se pueden devolver tickets cerrados');
+    let amount = 0, discSum = 0, pct = Number(S.config.tax_pct || 19);
+    const refunded = [];
+    for (const it of items) {
+      const l = lines[Number(it.index)];
+      const q = Number(it.qty) || 0;
+      if (!l || q <= 0) continue;
+      if (q > Number(l.qty)) throw new Error('La cantidad supera la partida');
+      const raw = q * Number(l.price || 0), dp = Number(l.discount_pct || 0);
+      const disc = round2(raw * dp / 100);
+      amount += round2(raw - disc);
+      discSum += disc;
+      pct = Number(l.tax_pct || pct);
+      refunded.push({ ...l, qty: q });
+      const left = round2(Number(l.qty) - q);
+      l.qty = left;
+      l.line_total = round2(left * Number(l.price || 0) * (1 - dp / 100));
+    }
+    if (amount <= 0) throw new Error('Sin cantidades a devolver');
+    amount = round2(amount);
+    const tax = round2(amount - amount / (1 + pct / 100));
+    t.subtotal = round2(Math.max(0, Number(t.subtotal || 0) - (amount - tax)));
+    t.discount = round2(Math.max(0, Number(t.discount || 0) - discSum));
+    t.tax = round2(Math.max(0, Number(t.tax || 0) - tax));
+    t.total = round2(Math.max(0, Number(t.total || 0) - amount));
+    t.paid = round2(Math.max(0, Number(t.paid || 0) - amount));
+    const remaining = lines.filter((l) => Number(l.qty) > 0);
+    if (this.mode === 'server') {
+      return this.req('POST', `api/tickets/${id}/return`, { items, note: note || '' });
+    }
+    applyStock({ number: t.number, user_id: t.user_id, lines: refunded }, 1, `Devolución parcial ticket #${t.number || ''}`);
+    await this.saveTicket(t, remaining);
+    const ret = await this.save('ticket_returns', { ticket_id: Number(id), amount, note: note || '', user_id: (this.user && this.user.id) || null, created_at: now() });
+    return { ticket: t, lines: remaining, return: ret, amount };
+  },
+
   /* guarda (crea o actualiza) un ticket con sus líneas; en servidor la
      transición a cerrado descuenta stock; en local se replica aquí */
   async saveTicket(ticket, lines) {
@@ -364,7 +405,7 @@ async function saveLocalUser(o, isNew) {
   return o;
 }
 
-function applyStock(ticket, sign) {
+function applyStock(ticket, sign, reason) {
   const prods = getLColl('products');
   const movs = getLColl('inventory_movements');
   for (const l of ticket.lines || []) {
@@ -374,7 +415,7 @@ function applyStock(ticket, sign) {
     movs.push({
       id: nextLCollId('inventory_movements'), product_id: l.product_id,
       type: sign > 0 ? 'entrada' : 'salida', qty: l.qty,
-      reason: (sign > 0 ? 'Cancelación de ticket #' : 'Venta ticket #') + (ticket.number || ''),
+      reason: reason || (sign > 0 ? 'Cancelación de ticket #' : 'Venta ticket #') + (ticket.number || ''),
       ref: String(ticket.number || ''), user_id: ticket.user_id, created_at: now(),
     });
   }
@@ -1150,10 +1191,12 @@ function showTicketDetail(det, canCancel, back) {
     <div class="modal-actions">
       <button class="btn" id="td-back">← Volver</button>
       <button class="btn" id="td-print">🖨 Imprimir</button>
+      ${canCancel && t.status === 'cerrado' && lines.length ? '<button class="btn btn-bad" id="td-partial">Devolución parcial</button>' : ''}
       ${canCancel && t.status === 'cerrado' ? '<button class="btn btn-bad" id="td-cancel">Devolver ticket</button>' : ''}
     </div>`);
   $('#td-back', m).onclick = back;
   $('#td-print', m).onclick = () => printTicket(t, lines);
+  if ($('#td-partial', m)) $('#td-partial', m).onclick = () => partialReturnModal(det, back);
   if ($('#td-cancel', m)) $('#td-cancel', m).onclick = async () => {
     if (!confirm('¿Devolver este ticket? Se restaurará el inventario.')) return;
     try {
@@ -1162,6 +1205,54 @@ function showTicketDetail(det, canCancel, back) {
       toast('Ticket devuelto — inventario restaurado');
       back();
     } catch (err) { toast(err.message, true); }
+  };
+}
+
+function partialReturnModal(det, back) {
+  const t = det.ticket;
+  const lines = det.lines || [];
+  const amtOf = (l, q) => round2(q * Number(l.price || 0) * (1 - Number(l.discount_pct || 0) / 100));
+  const m = modal(`<h3>Devolución parcial · Ticket #${t.number}</h3>
+    <p class="muted">Indica cuánto devolver de cada partida. Se ajustarán el inventario, el total y el pago del ticket.</p>
+    <div class="tbl-wrap" style="max-height:40vh"><table class="tbl">
+      <thead><tr><th>Producto</th><th class="num">Disponible</th><th style="width:90px">Devolver</th><th class="num">Importe</th></tr></thead>
+      <tbody>${lines.map((l, i) => `<tr><td>${esc(l.name)}</td><td class="num">${l.qty}</td>
+        <td><input class="rt-qty" data-i="${i}" type="number" min="0" max="${l.qty}" step="any" value="0"></td>
+        <td class="num rt-amt" data-i="${i}">${money(0)}</td></tr>`).join('')}</tbody></table></div>
+    <label class="fl" style="margin-top:8px">Motivo (opcional)</label>
+    <input id="rt-note" placeholder="Ej: producto dañado">
+    <div class="row spread" style="margin-top:10px"><b>Total a devolver: <span id="rt-total">${money(0)}</span></b></div>
+    <div class="modal-actions">
+      <button class="btn" id="rt-cancel">Cancelar</button>
+      <button class="btn btn-bad" id="rt-ok">Devolver</button>
+    </div>`);
+  const upd = () => {
+    let sum = 0;
+    for (const inp of $$('.rt-qty', m)) {
+      const i = Number(inp.dataset.i), l = lines[i];
+      let q = Number(inp.value) || 0;
+      if (q < 0) q = 0;
+      if (q > Number(l.qty)) q = Number(l.qty);
+      const a = amtOf(l, q);
+      sum += a;
+      const cell = $(`.rt-amt[data-i="${i}"]`, m);
+      if (cell) cell.textContent = money(a);
+    }
+    $('#rt-total', m).textContent = money(round2(sum));
+  };
+  m.oninput = upd;
+  $('#rt-cancel', m).onclick = closeModal;
+  $('#rt-ok', m).onclick = async () => {
+    const items = $$('.rt-qty', m)
+      .map((inp) => ({ index: Number(inp.dataset.i), qty: Number(inp.value) || 0 }))
+      .filter((x) => x.qty > 0);
+    if (!items.length) { toast('Indica una cantidad a devolver', true); return; }
+    try {
+      const r = await Store.ticketReturn(t.id, items, ($('#rt-note', m).value || '').trim());
+      closeModal();
+      toast('Devolución parcial: ' + money(r.amount));
+      back();
+    } catch (e) { toast(e.message, true); }
   };
 }
 

@@ -119,6 +119,7 @@ const TICKET_COLS: &[&str] = &[
 const LINE_COLS: &[&str] = &[
     "ticket_id", "product_id", "name", "qty", "price", "tax_pct", "discount_pct", "line_total",
 ];
+const RET_COLS: &[&str] = &["ticket_id", "amount", "note", "user_id", "created_at"];
 const MOV_COLS: &[&str] = &["product_id", "type", "qty", "reason", "ref", "user_id", "created_at"];
 
 fn spec(res: &str) -> Option<ResSpec> {
@@ -130,6 +131,7 @@ fn spec(res: &str) -> Option<ResSpec> {
         "registers" => ResSpec { table: "registers", cols: &["name", "opened_at", "closed_at", "status", "opening_amount", "expected_cash", "counted_cash", "user_id", "cashier_id", "closed_by", "notes"], date_col: Some("opened_at"), fk: None },
         "tickets" => ResSpec { table: "tickets", cols: TICKET_COLS, date_col: Some("opened_at"), fk: None },
         "ticket_lines" => ResSpec { table: "ticket_lines", cols: LINE_COLS, date_col: None, fk: Some("ticket_id") },
+        "ticket_returns" => ResSpec { table: "ticket_returns", cols: RET_COLS, date_col: Some("created_at"), fk: Some("ticket_id") },
         "customers" => ResSpec { table: "customers", cols: &["name", "nit", "phone", "email", "address", "credit_limit", "created_at"], date_col: Some("created_at"), fk: None },
         "customer_payments" => ResSpec { table: "customer_payments", cols: &["customer_id", "amount", "kind", "note", "ticket_id", "created_at", "user_id"], date_col: Some("created_at"), fk: Some("customer_id") },
         "suppliers" => ResSpec { table: "suppliers", cols: &["name", "contact", "phone", "email", "address"], date_col: None, fk: None },
@@ -293,6 +295,7 @@ pub fn router(st: AppState) -> Router {
         .route("/api/auth/logout", post(logout))
         .route("/api/auth/me", get(me))
         .route("/api/config", get(get_config).put(put_config))
+        .route("/api/tickets/{id}/return", post(ticket_return))
         .route("/api/reports/sales", get(report_sales))
         .route("/api/registers/current", get(register_current))
         .route("/api/registers/open", post(register_open))
@@ -677,6 +680,112 @@ async fn save_ticket(
     tx.commit().await?;
     // shortcut: editar un ticket ya cerrado no recalcula stock (cancelar y rehacer sí lo hace)
     Ok(Json(json!({ "ticket": t, "lines": stored })))
+}
+
+/// Devolución parcial: descuenta cantidades del ticket, restaura stock y
+/// reduce total/pago para que reportes y cortes de caja vean solo lo vendido.
+async fn ticket_return(
+    State(st): State<AppState>,
+    Path(id): Path<i64>,
+    headers: HeaderMap,
+    Json(body): Json<Value>,
+) -> Result<Json<Value>, ApiError> {
+    let user = auth(&st, &headers).await?;
+    if !role_ok(&user, &["admin", "supervisor"]) {
+        return Err(ApiError::forbidden());
+    }
+    let pool = pool(&st)?;
+    let mut tx = pool.begin().await?;
+    let row = sqlx::query("SELECT * FROM tickets WHERE id = ?")
+        .bind(id)
+        .fetch_optional(&mut *tx)
+        .await?
+        .ok_or_else(|| ApiError::nf("ticket no encontrado"))?;
+    let mut t = row_to_json(&row).as_object().cloned().unwrap_or_default();
+    if t.get("status").and_then(|v| v.as_str()) != Some("cerrado") {
+        return Err(ApiError::bad("solo se pueden devolver tickets cerrados"));
+    }
+    let rows = sqlx::query("SELECT * FROM ticket_lines WHERE ticket_id = ? ORDER BY id")
+        .bind(id)
+        .fetch_all(&mut *tx)
+        .await?;
+    let mut lines: Vec<Map<String, Value>> = rows
+        .iter()
+        .map(|r| row_to_json(r).as_object().cloned().unwrap_or_default())
+        .collect();
+    let items = body.get("items").and_then(|v| v.as_array())
+        .ok_or_else(|| ApiError::bad("partidas inválidas"))?;
+    let note = body.get("note").and_then(|v| v.as_str()).unwrap_or("").trim().to_string();
+    let round2 = |v: f64| (v * 100.0).round() / 100.0;
+    let mut amount = 0.0;
+    let mut disc_sum = 0.0;
+    let mut pct = 19.0;
+    for it in items {
+        let idx = it.get("index").and_then(|v| v.as_i64()).unwrap_or(-1);
+        if idx < 0 { return Err(ApiError::bad("partida inválida")); }
+        let q = it.get("qty").and_then(|v| v.as_f64()).unwrap_or(0.0);
+        if q <= 0.0 { continue; }
+        let l = lines.get_mut(idx as usize).ok_or_else(|| ApiError::bad("partida no encontrada"))?;
+        let avail = l.get("qty").and_then(|v| v.as_f64()).unwrap_or(0.0);
+        if q > avail { return Err(ApiError::bad("la cantidad supera la partida")); }
+        let price = l.get("price").and_then(|v| v.as_f64()).unwrap_or(0.0);
+        let dp = l.get("discount_pct").and_then(|v| v.as_f64()).unwrap_or(0.0);
+        pct = l.get("tax_pct").and_then(|v| v.as_f64()).unwrap_or(pct);
+        let raw = q * price;
+        let disc = raw * dp / 100.0;
+        amount += raw - disc;
+        disc_sum += disc;
+        let left = round2(avail - q);
+        l.insert("qty".into(), json!(left));
+        l.insert("line_total".into(), json!(round2(left * price * (1.0 - dp / 100.0))));
+        if let Some(pid) = l.get("product_id").and_then(|v| v.as_i64()) {
+            sqlx::query("UPDATE products SET stock = stock + ? WHERE id = ?")
+                .bind(q).bind(pid).execute(&mut *tx).await?;
+            let mut mv = Map::new();
+            mv.insert("product_id".into(), json!(pid));
+            mv.insert("type".into(), json!("entrada"));
+            mv.insert("qty".into(), json!(q));
+            mv.insert("reason".into(), json!(format!("Devolución parcial ticket #{}", t["number"])));
+            mv.insert("ref".into(), json!(t["number"].clone()));
+            mv.insert("user_id".into(), user["id"].clone());
+            mv.insert("created_at".into(), json!(now_ms()));
+            insert_obj(&mut *tx, "inventory_movements", MOV_COLS, &mv).await?;
+        }
+    }
+    if amount <= 0.0 { return Err(ApiError::bad("sin cantidades a devolver")); }
+    let amount = round2(amount);
+    let tax = round2(amount - amount / (1.0 + pct / 100.0));
+    let sub = round2(amount - tax);
+    for (k, less) in [("total", amount), ("subtotal", sub), ("tax", tax), ("discount", round2(disc_sum)), ("paid", amount)] {
+        let v = t.get(k).and_then(|x| x.as_f64()).unwrap_or(0.0) - less;
+        t.insert(k.into(), json!(round2(v.max(0.0))));
+    }
+    update_obj(&mut *tx, "tickets", TICKET_COLS, id, &t).await?;
+    let mut remaining = Vec::new();
+    for l in &lines {
+        let lid = l.get("id").and_then(|v| v.as_i64());
+        let left = l.get("qty").and_then(|v| v.as_f64()).unwrap_or(0.0);
+        if left <= 0.0 {
+            if let Some(lid) = lid {
+                sqlx::query("DELETE FROM ticket_lines WHERE id = ?").bind(lid).execute(&mut *tx).await?;
+            }
+        } else {
+            if let Some(lid) = lid {
+                update_obj(&mut *tx, "ticket_lines", LINE_COLS, lid, l).await?;
+            }
+            remaining.push(json!(l));
+        }
+    }
+    let mut ret = Map::new();
+    ret.insert("ticket_id".into(), json!(id));
+    ret.insert("amount".into(), json!(amount));
+    ret.insert("note".into(), json!(note));
+    ret.insert("user_id".into(), user["id"].clone());
+    ret.insert("created_at".into(), json!(now_ms()));
+    let rid = insert_obj(&mut *tx, "ticket_returns", RET_COLS, &ret).await?;
+    ret.insert("id".into(), json!(rid));
+    tx.commit().await?;
+    Ok(Json(json!({ "ticket": t, "lines": remaining, "return": ret, "amount": amount })))
 }
 
 async fn save_purchase(st: &AppState, user: &Value, body: &Value) -> Result<Json<Value>, ApiError> {

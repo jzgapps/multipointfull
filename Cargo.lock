@@ -2316,7 +2316,7 @@ dependencies = [
 
 [[package]]
 name = "multipoint-core"
-version = "2.6.0"
+version = "2.7.0"
 dependencies = [
  "axum",
  "bcrypt",
@@ -2331,7 +2331,7 @@ dependencies = [
 
 [[package]]
 name = "multipoint-desktop"
-version = "2.6.0"
+version = "2.7.0"
 dependencies = [
  "multipoint-core",
  "rfd",
@@ -2341,7 +2341,7 @@ dependencies = [
 
 [[package]]
 name = "multipoint-server"
-version = "2.6.0"
+version = "2.7.0"
 dependencies = [
  "multipoint-core",
  "tokio",

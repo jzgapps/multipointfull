@@ -31,7 +31,7 @@ pub async fn try_connect(url: &str) -> Result<MySqlPool, String> {
 
 const COPY_TABLES: &[&str] = &[
     "users", "departments", "products", "inventory_movements", "registers",
-    "tickets", "ticket_lines", "customers", "customer_payments", "suppliers",
+    "tickets", "ticket_lines", "ticket_returns", "customers", "customer_payments", "suppliers",
     "purchases", "purchase_lines", "invoices", "config",
 ];
 
@@ -101,6 +101,20 @@ pub async fn init(pool: &MySqlPool) -> Result<(), String> {
 
 /// Migración única a contexto colombiano (NIT/CUFE/IVA 19) con marcador `locale_co`.
 async fn migrate_co(pool: &MySqlPool) -> Result<(), sqlx::Error> {
+    // migración incremental: devoluciones parciales (v2.7.0)
+    let _ = sqlx::query(
+        "CREATE TABLE IF NOT EXISTS ticket_returns (
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            ticket_id INT NOT NULL,
+            amount DOUBLE NOT NULL DEFAULT 0,
+            note VARCHAR(191) NOT NULL DEFAULT '',
+            user_id INT NULL,
+            created_at BIGINT NOT NULL,
+            KEY idx_returns_ticket (ticket_id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+    )
+    .execute(pool)
+    .await;
     let done: Option<String> =
         sqlx::query_scalar("SELECT v FROM config WHERE k = 'locale_co'")
             .fetch_optional(pool)

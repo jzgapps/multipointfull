@@ -2,7 +2,7 @@
 
 Sistema de **Punto de Venta (PDV)** para abarrotes, tiendas y minimercados, reescrito desde cero en **Rust** con las mismas funciones que el original *Abarrotes Punto de Venta* (ver `ANALISIS.md`).
 
-**Versión actual: 2.6.0**
+**Versión actual: 2.7.0**
 
 | Cómo usarlo | Dónde | Almacenamiento |
 |---|---|---|
